@@ -6,7 +6,7 @@ import { command, scoped, V1Error } from '../src/features/programs/v1Client.ts'
 // This list is the V2 client boundary, checked against V1's exact runtime schema
 // in the paired CI step. It does not claim the legacy V1 UI implements these.
 const operations = {
-  saveProgramFrameworkAdoptionDraft: ['/standards/draft', 'frameworks/FrameworkStarterWizard.tsx', ['action===\'draft\'', '/standards', 'command<Aggregate>']],
+  saveProgramFrameworkAdoptionDraft: ['/standards/draft', 'frameworks/FrameworkStarterWizard.tsx', ["confirmAction('draft')", "/standards/${value}", 'command<Aggregate>(scoped(endpoint, context)', 'expected_version: record.program.version', '!can(value)']],
   selectFrameworkQuestionnaire: ['/standards/{adoption_id}/questionnaire', 'frameworks/FrameworkQuestionnaire.tsx', ['/questionnaire', 'command<Linked>', 'form_template_version']],
   proposeRequirementReview: ['/requirements/{requirement_id}/review', 'programs/RequirementReviewPanel.tsx', ['/requirements/', '/review', 'program.requirement.review.propose']],
   approveRequirementReview: ['/requirement-reviews/{review_id}/approve', 'programs/RequirementReviewPanel.tsx', ['/requirement-reviews/', '/approve', 'program.requirement.review.approve']],

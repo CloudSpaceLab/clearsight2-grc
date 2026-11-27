@@ -1,55 +1,345 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
-import {useWorkspaceTabs} from '../../shared/useWorkspaceTabs'
-import {Icon} from '../../shared/Icons'
-import {useV1Session} from '../programs/V1Session'
-import {v1} from '../programs/v1Client'
-import {parseEditions,parseReferenceTemplates,parseFrameworkProgramUsage,frameworkUsageLabel,safeSource} from './frameworkCatalog'
-import type {Edition,ReferenceTemplate,FrameworkProgramUsage} from './frameworkCatalog'
-import {FrameworkAdoption} from './FrameworkAdoption'
-import {FrameworkStarterWizard as FrameworkTemplateReview} from './FrameworkStarterWizard'
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../../shared/Icons'
+import { CreateProgramDialog } from '../programs/CreateProgramDialog'
+import { useV1Session } from '../programs/V1Session'
+import { scoped, v1 } from '../programs/v1Client'
+import { parseEditions, parseReferenceTemplates, parseFrameworkProgramUsage, frameworkUsageLabel, safeSource } from './frameworkCatalog'
+import type { Edition, ReferenceTemplate, FrameworkProgramUsage } from './frameworkCatalog'
+import { FrameworkAdoption } from './FrameworkAdoption'
+import { FrameworkStarterWizard } from './FrameworkStarterWizard'
+import { parseStarterPreview, starterQuestionCount } from './frameworkLibraryPreview'
+import type { StarterPreview } from './frameworkLibraryPreview'
+import './frameworkLibraryV215.css'
 
-const jurisdictions:Record<string,string>={ALL:'All jurisdictions',GLOBAL:'Global',NG:'Nigeria',KE:'Kenya',ZA:'South Africa',GH:'Ghana',EU:'European Union',UK:'United Kingdom',US:'United States'}
-const referenceOrder=['ISO_27001_2022','NIST_CSF_2','PCI_DSS_4_0_1','GDPR_2016_679','NDPA_2023','UK_DPA_2018','DORA_2022_2554','SOC_2']
-function frameworkMark(code:string,jurisdiction:string){const upper=code.toUpperCase();for(const label of ['ISO','NIST','PCI','SOC'])if(upper.startsWith(label))return label;return jurisdiction==='GLOBAL'?'REF':jurisdiction.slice(0,3)}
-const rights=(value:string)=>value==='CITATIONS_ONLY'?'Citations only':value==='SUMMARIES_PERMITTED'?'Summaries permitted':'Rights unavailable'
-export function V1FrameworkLibrary({onDirty}:{onDirty?:(dirty:boolean)=>void}){
- const {context,loading:sessionLoading}=useV1Session()
- const [view,setView]=useState<'all'|'adopted'>('all')
- const views=useWorkspaceTabs(['all','adopted'] as const,view,setView)
- const [usage,setUsage]=useState<FrameworkProgramUsage[]|null>(null)
- const [usageError,setUsageError]=useState(false)
- const countFor=(kind:'template_code'|'edition_id',id:string)=>usage===null?undefined:usage.find(item=>item[kind]===id)?.active_program_count??0
- const [adopting,setAdopting]=useState<Edition|null>(null)
- const [reviewing,setReviewing]=useState<ReferenceTemplate|null>(null)
- const [jurisdiction,setJurisdiction]=useState('ALL'),[query,setQuery]=useState(''),[filterMessage,setFilterMessage]=useState(''),[items,setItems]=useState<Edition[]>([]),[templates,setTemplates]=useState<ReferenceTemplate[]>([]),[selectedId,setSelectedId]=useState(''),[cursor,setCursor]=useState(''),[loading,setLoading]=useState(false),[templateLoading,setTemplateLoading]=useState(false),[error,setError]=useState(''),[templateError,setTemplateError]=useState(''),[retry,setRetry]=useState(0)
- const scope=`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}`
- useEffect(()=>{
-  let active=true
-  setUsage(null);setUsageError(false)
-  if(!context)return
-  void v1<unknown>('/api/v1/framework-catalog/program-usage').then(parseFrameworkProgramUsage)
-   .then(items=>{if(active)setUsage(items)})
-   .catch(()=>{if(active)setUsageError(true)})
-  return()=>{active=false}
- },[scope,retry])
- const editionJurisdiction=jurisdiction==='ALL'?'GLOBAL':jurisdiction
- const requestKey=`${scope}:${editionJurisdiction}`,requestKeyRef=useRef(requestKey);requestKeyRef.current=requestKey
- useEffect(()=>{let live=true;setTemplates([]);setTemplateError('');if(!context){setTemplateLoading(false);return}setTemplateLoading(true);v1<unknown>('/api/v1/framework-catalog/reference-templates?jurisdiction=ALL').then(parseReferenceTemplates).then(data=>{if(live)setTemplates(data)}).catch(e=>{if(live)setTemplateError(e instanceof Error?e.message:'Could not load framework templates.')}).finally(()=>{if(live)setTemplateLoading(false)});return()=>{live=false}},[scope,retry])
- useEffect(()=>{let live=true;setItems([]);setCursor('');setError('');if(!context){setLoading(false);return}setLoading(true);const params=new URLSearchParams({jurisdiction:editionJurisdiction,limit:'100'});v1<unknown>(`/api/v1/framework-catalog/editions?${params}`).then(parseEditions).then(data=>{if(live){setItems(data);setCursor(data.length===100?data[data.length-1]!.id:'')}}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Could not load editions.')}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[scope,editionJurisdiction,retry])
- async function more(){if(!cursor||loading)return;const originalKey=requestKey;setLoading(true);setError('');try{const params=new URLSearchParams({jurisdiction:editionJurisdiction,limit:'100',after_id:cursor});const next=parseEditions(await v1<unknown>(`/api/v1/framework-catalog/editions?${params}`));if(originalKey!==requestKeyRef.current)return;setItems(old=>[...old,...next]);setCursor(next.length===100?next[next.length-1]!.id:'')}catch(e){setError(e instanceof Error?e.message:'Could not load more editions.')}finally{setLoading(false)}}
- const normalized=query.trim().toLowerCase()
- const visible=useMemo(()=>templates.filter(t=>(view==='all'||(countFor('template_code',t.code)??0)>0)&&(jurisdiction==='ALL'||t.jurisdiction===jurisdiction)&&(!normalized||[t.title,t.description,t.publisher,t.edition,t.jurisdiction,t.topic].some(v=>v.toLowerCase().includes(normalized)))).sort((a,b)=>{const rank=(code:string)=>{const i=referenceOrder.indexOf(code);return i<0?referenceOrder.length:i};return rank(a.code)-rank(b.code)||a.title.localeCompare(b.title)}),[templates,jurisdiction,normalized,view,usage])
- const visibleEditions=useMemo(()=>items.filter(e=>(view==='all'||(countFor('edition_id',e.id)??0)>0)&&(!normalized||[e.title,e.publisher_code,e.framework_code,e.edition_code,e.jurisdiction].some(v=>v.toLowerCase().includes(normalized)))),[items,normalized,view,usage])
- const selectedTemplate=visible.find(t=>`template:${t.code}`===selectedId)||(!visibleEditions.some(e=>`edition:${e.id}`===selectedId)?visible[0]:undefined)
- const selectedEdition=visibleEditions.find(e=>`edition:${e.id}`===selectedId)||(!selectedTemplate?visibleEditions[0]:undefined)
- if(adopting&&context)return <FrameworkAdoption context={context} edition={adopting} onBack={()=>{setAdopting(null);setRetry(n=>n+1)}}/>
- if(reviewing&&context)return <FrameworkTemplateReview context={context} template={reviewing} onDirty={onDirty} onBack={()=>{setReviewing(null);setRetry(n=>n+1)}}/>
- return <><section className="page-heading"><div className="heading-copy"><div className="eyebrow">Compliance / Reference library</div><h1>Framework Library</h1><p>Review an edition before adding it to a Program.</p></div><div className="heading-actions"><button className="button ghost" disabled title="Regulator management is not connected">Manage regulators</button><button className="button primary" disabled title="Framework publication is not connected">Add framework</button></div></section>
- <div className="tabs" role="tablist" aria-label="Library views" onKeyDown={usage===null?undefined:views.onKeyDown}><button ref={views.refAt(0)} className={`tab ${view==='all'?'selected':''}`} role="tab" aria-selected={view==='all'} tabIndex={view==='all'?0:-1} onClick={()=>setView('all')}>Explore</button><button ref={views.refAt(1)} className={`tab ${view==='adopted'?'selected':''}`} role="tab" aria-selected={view==='adopted'} tabIndex={view==='adopted'?0:-1} disabled={usage===null} onClick={()=>setView('adopted')}>In my Programs <span className="count">{usage?.length??'—'}</span></button><button className="tab" role="tab" aria-selected="false" disabled title="Edition updates are unavailable">Edition updates</button></div>
- <div className="searchbar"><label className="searchbox"><Icon name="search"/><input type="search" aria-label="Search framework references" placeholder="Search standards or publishers" value={query} onChange={e=>{setQuery(e.target.value);setFilterMessage('')}}/></label><label className="dropdown"><Icon name="globe"/><select aria-label="Jurisdiction" value={jurisdiction} onChange={e=>{setJurisdiction(e.target.value);setSelectedId('');setFilterMessage('')}}>{Object.entries(jurisdictions).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select><Icon name="chevron"/></label><label className="dropdown"><Icon name="filter"/><select aria-label="Industry" aria-describedby="industry-unavailable-reason" disabled title="Reviewed industry classifications are not available"><option>Industry unavailable</option></select><Icon name="chevron"/></label><button type="button" className="clear" onClick={()=>{setQuery('');setJurisdiction('ALL');setSelectedId('');setFilterMessage('Filters cleared.')}}>Clear filters</button></div><p id="industry-unavailable-reason" className="framework-filter-help">Industry filtering needs reviewed classifications.</p><div className="framework-filter-status" role="status" aria-live="polite">{filterMessage}</div>
- <div className="workspace"><section className="results" aria-label="Framework reference list"><div className="results-head"><h2>Reference editions <span>· {visible.length+visibleEditions.length} loaded</span></h2><span>Edition and content rights</span></div><div className="results-list">
- {sessionLoading||(!context&&templateLoading)?<div className="inline-state" role="status">Loading references…</div>:!context?<div className="inline-state"><h3>Sign in required</h3><p>Sign in and select an authorized organization to view references.</p></div>:<>{usageError&&<div className="inline-state" role="alert"><p>Framework Program counts could not be loaded.</p><button className="button" onClick={()=>setRetry(n=>n+1)}>Retry Program counts</button></div>}{templateLoading&&<div className="inline-state" role="status">Loading framework templates…</div>}{templateError&&<div className="inline-state" role="alert"><h3>Templates unavailable</h3><p>{templateError}</p><button className="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></div>}{visible.map(t=><div className={'framework-row'+(selectedTemplate?.code===t.code?' selected':'')} key={t.code}><button type="button" className="framework-row-select" aria-label={`Select ${t.title}`} aria-pressed={selectedTemplate?.code===t.code} onClick={()=>setSelectedId(`template:${t.code}`)}/><span className="fw-logo">{t.code.startsWith('ISO')?'ISO':t.code.startsWith('NIST')?'NIST':t.code.startsWith('PCI')?'PCI':t.code.startsWith('SOC')?'SOC':t.jurisdiction}</span><span><button type="button" className="fw-title framework-row-open" onClick={()=>{setSelectedId(`template:${t.code}`);setReviewing(t)}} aria-label={`Open ${t.title}`}>{t.title}</button><span className="fw-desc">{t.description}</span><span className="fw-tags"><span className="tag">{jurisdictions[t.jurisdiction]||t.jurisdiction}</span><span className="tag">· {t.topic}</span></span></span><span className="edition"><strong>{t.publisher}</strong><small>{t.edition?`Edition ${t.edition}`:'Edition to confirm'}</small></span><span className="fw-status"><span className={`pill ${(countFor('template_code',t.code)??0)>0?'blue':''}`}>{frameworkUsageLabel(countFor('template_code',t.code))}</span><span>Starter guidance</span></span><button type="button" className="framework-row-arrow" aria-label={`Open ${t.title}`} onClick={()=>{setSelectedId(`template:${t.code}`);setReviewing(t)}}><Icon name="next" className="fw-chevron"/></button></div>)}
- {loading&&!items.length&&<div className="inline-state" role="status">Loading published editions…</div>}{error&&<div className="inline-state" role="alert"><h3>Published editions unavailable</h3><p>{error}</p><button className="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></div>}{visibleEditions.map(e=><div className={'framework-row'+(selectedEdition?.id===e.id?' selected':'')} key={e.id}><button type="button" className="framework-row-select" aria-label={`Select ${e.title}`} aria-pressed={selectedEdition?.id===e.id} onClick={()=>setSelectedId(`edition:${e.id}`)}/><span className="fw-logo">{e.publisher_code.toUpperCase().startsWith('NIST')?'NIST':e.jurisdiction}</span><span><button type="button" className="fw-title framework-row-open" onClick={()=>{setSelectedId(`edition:${e.id}`);setAdopting(e)}} aria-label={`Open ${e.title}`}>{e.title}</button><span className="fw-desc">{e.publisher_code}</span><span className="fw-tags"><span className="tag">{jurisdictions[e.jurisdiction]||e.jurisdiction}</span></span></span><span className="edition"><strong>{e.publisher_code}</strong><small>Edition {e.edition_code}</small></span><span className="fw-status"><span className={`pill ${(countFor('edition_id',e.id)??0)>0?'blue':''}`}>{frameworkUsageLabel(countFor('edition_id',e.id))}</span><span>{rights(e.license_basis)}</span></span><button type="button" className="framework-row-arrow" aria-label={`Open ${e.title}`} onClick={()=>{setSelectedId(`edition:${e.id}`);setAdopting(e)}}><Icon name="next" className="fw-chevron"/></button></div>)}{!templateLoading&&!loading&&!templateError&&!error&&(view==='all'||usage!==null)&&!visible.length&&!visibleEditions.length&&<div className="inline-state"><h3>No matching references</h3><p>Change the search or jurisdiction.</p></div>}{cursor&&<button className="button" disabled={loading} onClick={()=>void more()}>Load more published editions</button>}</>}</div><div className="pagefoot"><span>Starter guidance requires review · Published editions: {jurisdictions[editionJurisdiction]}</span><span>{cursor?'More published editions may be available':'End of loaded editions'}</span></div></section>
- <aside className="detail-card" aria-label="Selected framework details">{selectedTemplate?<TemplateDetails key={selectedTemplate.code} template={selectedTemplate} activeProgramCount={countFor('template_code',selectedTemplate.code)} onReview={()=>setReviewing(selectedTemplate)}/>:selectedEdition?<div className="detail-body"><h2 className="detail-title">{selectedEdition.title}</h2><p className="detail-subtitle">{selectedEdition.publisher_code}</p><div className="detail-chips"><span className="pill blue">{jurisdictions[selectedEdition.jurisdiction]||selectedEdition.jurisdiction}</span><span className="pill gold">{rights(selectedEdition.license_basis)}</span><span className={`pill ${countFor('edition_id',selectedEdition.id)?'green':''}`}>{(countFor('edition_id',selectedEdition.id)??0)>0?'In use':frameworkUsageLabel(countFor('edition_id',selectedEdition.id))}</span></div><section className="detail-section"><h3>Edition details</h3><div className="facts"><div className="fact"><small>Publisher</small><strong>{selectedEdition.publisher_code}</strong></div><div className="fact"><small>Edition</small><strong>{selectedEdition.edition_code}</strong></div><div className="fact"><small>Published</small><strong>{selectedEdition.source_published_on}</strong></div><div className="fact"><small>Effective</small><strong>{selectedEdition.effective_on||'Not provided'}</strong></div></div></section><section className="detail-section adopt"><h3>Use in a Program</h3><button className="button primary action-full" onClick={()=>setAdopting(selectedEdition)}>Review adoption <Icon name="next"/></button><div className="right-meta">Requires reviewer approval; no compliance result is created</div>{safeSource(selectedEdition.source_url)&&<a className="button detail-source" href={safeSource(selectedEdition.source_url)!} target="_blank" rel="noopener noreferrer">Open publisher source <Icon name="external"/></a>}</section></div>:<div className="inline-state"><h3>No reference selected</h3><p>Select a reference to view details.</p></div>}</aside></div></>
+const jurisdictions: Record<string, string> = { ALL: 'All jurisdictions', GLOBAL: 'Global', NG: 'Nigeria', KE: 'Kenya', ZA: 'South Africa', GH: 'Ghana', EU: 'European Union', UK: 'United Kingdom', US: 'United States' }
+const referenceOrder = ['ISO_27001_2022', 'NIST_CSF_2', 'PCI_DSS_4_0_1', 'GDPR_2016_679', 'NDPA_2023', 'UK_DPA_2018', 'DORA_2022_2554', 'SOC_2']
+const catalogue = '/api/v1/framework-catalog'
+const jurisdictionName = (id: string) => jurisdictions[id] || id
+const rights = (value: string) => value === 'CITATIONS_ONLY' ? 'Citations only' : value === 'SUMMARIES_PERMITTED' ? 'Summaries permitted' : 'Rights unavailable'
+
+type Entry =
+  | { kind: 'template'; id: string; title: string; description: string; record: ReferenceTemplate }
+  | { kind: 'edition'; id: string; title: string; description: string; record: Edition }
+
+function frameworkMark(code: string, jurisdiction: string) {
+  return ['ISO', 'NIST', 'PCI', 'SOC'].find(label => code.toUpperCase().startsWith(label))
+    || (jurisdiction === 'GLOBAL' ? 'REF' : jurisdiction.slice(0, 3))
 }
-function TemplateDetails({template:t,onReview,activeProgramCount}:{template:ReferenceTemplate;onReview:()=>void;activeProgramCount:number|undefined}){return <><div className="detail-hero"><div className="detail-icon">{frameworkMark(t.code,t.jurisdiction)}</div><div className="detail-kicker">Selected edition</div></div><div className="detail-body"><h2 className="detail-title">{t.title}</h2><p className="detail-subtitle">{t.description}</p><div className="detail-chips"><span className="pill blue">{jurisdictions[t.jurisdiction]||t.jurisdiction}</span><span className="pill">{t.topic}</span><span className={`pill ${activeProgramCount?'green':''}`}>{activeProgramCount===undefined?'Usage unavailable':activeProgramCount>0?'In use':'Reference'}</span></div><section className="detail-section"><h3>Framework details</h3><div className="facts"><div className="fact"><small>Publisher</small><strong>{t.publisher}</strong></div><div className="fact"><small>Edition</small><strong>{t.edition||'To confirm'}</strong></div></div><p>{t.purpose}</p><p>{t.applicability_prompt}</p><div className="detail-note">{t.source_note}</div></section><section className="detail-section"><h3>Assessment areas <span className="muted">{t.areas.length} starter areas</span></h3>{t.areas.map(a=><details key={a.code} className="framework-guidance-area"><summary>{a.title}</summary><p>{a.assessment_prompt}</p><p><strong>Example evidence:</strong> {a.evidence_examples}</p></details>)}</section><section className="detail-section adopt"><h3>Use in a Program</h3><p>{frameworkUsageLabel(activeProgramCount)}</p><p>Review the starter requirements and linked questionnaire in your Program scope. Starter adoption requires independent review.</p><button className="button primary action-full" onClick={onReview}>Adopt framework <Icon name="next"/></button>{safeSource(t.official_source)&&<a className="button detail-source" href={safeSource(t.official_source)!} target="_blank" rel="noopener noreferrer">Open source <Icon name="external"/></a>}</section></div></>}
+
+type Result<T> = { items: T[]; loading: boolean; error: string }
+const empty = <T,>(): Result<T> => ({ items: [], loading: false, error: '' })
+const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
+
+export function V1FrameworkLibrary({ onDirty, onHome }: { onDirty?: (dirty: boolean) => void; onHome: () => void }) {
+  const { context, loading: sessionLoading } = useV1Session()
+  const [templates, setTemplates] = useState<Result<ReferenceTemplate>>(empty)
+  const [editions, setEditions] = useState<Result<Edition>>(empty)
+  const [usage, setUsage] = useState<FrameworkProgramUsage[] | null>(null)
+  const [usageError, setUsageError] = useState(false)
+  const [previews, setPreviews] = useState<Record<string, StarterPreview[] | null>>({})
+  const [jurisdiction, setJurisdiction] = useState('ALL')
+  const [query, setQuery] = useState('')
+  const [inPrograms, setInPrograms] = useState(false)
+  const [selectedId, setSelectedId] = useState('')
+  const [adoption, setAdoption] = useState<Entry>()
+  const [setupEdition, setSetupEdition] = useState<Edition>()
+  const [editionProgram, setEditionProgram] = useState('')
+  const [savedTarget, setSavedTarget] = useState(() => {
+    const query = new URLSearchParams(window.location.search)
+    const program = query.get('adoption_program')
+    const template = query.get('adoption_template')
+    const edition = query.get('adoption_edition')
+    return program && (template || edition) && /^[0-9a-f-]{36}$/i.test(program) ? { program, template, edition } : undefined
+  })
+  const [savedEdition, setSavedEdition] = useState<Edition | null>()
+  const [retry, setRetry] = useState(0)
+  const scope = `${context?.tenant.id || ''}:${context?.legal_entity.id || ''}:${context?.actor.id || ''}`
+  const editionJurisdiction = jurisdiction === 'ALL' ? 'GLOBAL' : jurisdiction
+  const editionKey = JSON.stringify([scope, editionJurisdiction, retry])
+  const requestKey = useRef(editionKey)
+  requestKey.current = editionKey
+  const opener = useRef('')
+
+  useEffect(() => {
+    if (!context || !savedTarget?.edition) return
+    const controller = new AbortController()
+    const { program, edition } = savedTarget
+    void v1<{ program: { id: string; legal_entity_id: string; jurisdiction?: string }; framework_adoptions?: {
+      edition_id: string; publisher_code: string; framework_code: string; edition_code: string; status: string
+    }[] }>(scoped(`/api/v1/programs/${encodeURIComponent(program)}`, context), { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return
+      const entry = result.framework_adoptions?.find(item => item.edition_id === edition && item.status !== 'REJECTED')
+      if (!entry || result.program.id !== program || result.program.legal_entity_id !== context.legal_entity.id) {
+        setSavedEdition(null)
+        return
+      }
+      setSavedEdition({ id: edition, title: entry.framework_code, publisher_code: entry.publisher_code, framework_code: entry.framework_code,
+        edition_code: entry.edition_code, jurisdiction: '', source_url: '', source_published_on: '', license_basis: '' })
+    }).catch(() => { if (!controller.signal.aborted) setSavedEdition(null) })
+    return () => controller.abort()
+  }, [scope, savedTarget])
+
+  useEffect(() => {
+    setTemplates(current => context ? { ...current, error: '', loading: true } : empty())
+    setPreviews({})
+    setUsage(null)
+    setUsageError(false)
+    if (!context) return
+    const controller = new AbortController()
+    const { signal } = controller
+    void v1<unknown>(`${catalogue}/program-usage`, { signal }).then(parseFrameworkProgramUsage).then(items => {
+      if (!signal.aborted) setUsage(items)
+    }).catch(() => { if (!signal.aborted) setUsageError(true) })
+    void v1<unknown>(`${catalogue}/reference-templates?jurisdiction=ALL`, { signal }).then(parseReferenceTemplates).then(items => {
+      if (signal.aborted) return
+      setTemplates({ items, loading: false, error: '' })
+      for (const template of items) {
+        void v1<unknown>(`${catalogue}/reference-templates/${encodeURIComponent(template.code)}/requirements`, { signal })
+          .then(parseStarterPreview).catch(() => null).then(preview => {
+            if (!signal.aborted) setPreviews(current => ({ ...current, [template.code]: preview }))
+          })
+      }
+    }).catch(error => {
+      if (!signal.aborted) setTemplates({ ...empty(), error: message(error, 'Could not load framework templates.') })
+    })
+    return () => controller.abort()
+  }, [scope, retry])
+
+  useEffect(() => {
+    setEditions({ ...empty(), loading: !!context })
+    if (!context) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const params = new URLSearchParams({ jurisdiction: editionJurisdiction, limit: '100' })
+    void v1<unknown>(`${catalogue}/editions?${params}`, { signal }).then(parseEditions).then(items => {
+      if (!signal.aborted) setEditions({ items, loading: false, error: '' })
+    }).catch(error => {
+      if (!signal.aborted) setEditions({ ...empty(), error: message(error, 'Could not load published editions.') })
+    })
+    return () => controller.abort()
+  }, [editionKey])
+
+  const [hasMore, setHasMore] = useState<{ key: string; value: boolean }>()
+  const cursor = (hasMore?.key === editionKey ? hasMore.value : editions.items.length === 100) ? editions.items.at(-1)?.id : undefined
+  async function more() {
+    if (!cursor || editions.loading) return
+    setEditions(current => ({ ...current, loading: true, error: '' }))
+    try {
+      const params = new URLSearchParams({ jurisdiction: editionJurisdiction, limit: '100', after_id: cursor })
+      const items = parseEditions(await v1<unknown>(`${catalogue}/editions?${params}`))
+      if (requestKey.current !== editionKey) return
+      setHasMore({ key: editionKey, value: items.length === 100 })
+      setEditions(current => ({ items: [...current.items, ...items], loading: false, error: '' }))
+    } catch (error) {
+      if (requestKey.current === editionKey) setEditions(current => ({ ...current, loading: false, error: message(error, 'Could not load more editions.') }))
+    }
+  }
+
+  const activeCount = (entry: Entry) => usage === null ? undefined : usage.find(item =>
+    entry.kind === 'template' ? item.template_code === entry.record.code : item.edition_id === entry.record.id)?.active_program_count ?? 0
+  const rank = (code: string) => referenceOrder.includes(code) ? referenceOrder.indexOf(code) : referenceOrder.length
+  const term = query.trim().toLowerCase()
+  const entries: Entry[] = [
+    ...templates.items.filter(t => jurisdiction === 'ALL' || jurisdiction === t.jurisdiction)
+      .slice().sort((a, b) => rank(a.code) - rank(b.code) || a.title.localeCompare(b.title))
+      .map((record): Entry => ({ kind: 'template', id: `template:${record.code}`, title: record.title, description: record.description, record })),
+    ...editions.items.map((record): Entry => ({ kind: 'edition', id: `edition:${record.id}`, title: record.title, description: record.publisher_code, record })),
+  ]
+  const visible = entries.filter(entry => {
+    if (inPrograms && !(activeCount(entry) ?? 0)) return false
+    const { record } = entry
+    return !term || [entry.title, entry.description, jurisdictionName(record.jurisdiction), record.jurisdiction,
+      ...('code' in record ? [record.code, record.publisher, record.edition, record.topic]
+        : [record.publisher_code, record.framework_code, record.edition_code])].some(value => value.toLowerCase().includes(term))
+  })
+  const selected = visible.find(entry => entry.id === selectedId) ?? visible[0]
+  const refresh = () => setRetry(value => value + 1)
+  function openAdoption(entry: Entry, trigger: string) {
+    setSelectedId(entry.id)
+    opener.current = trigger
+    if (entry.kind === 'edition') { setSetupEdition(entry.record); return }
+    setAdoption(entry)
+    requestAnimationFrame(() => {
+      const heading = document.querySelector<HTMLElement>('main h1')
+      if (heading) { heading.tabIndex = -1; heading.focus() }
+    })
+  }
+  function back() {
+    setAdoption(undefined)
+    setEditionProgram('')
+    if (savedTarget) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('adoption_program')
+      url.searchParams.delete('adoption_template')
+      url.searchParams.delete('adoption_edition')
+      window.history.replaceState(null, '', url)
+      setSavedTarget(undefined)
+    }
+    refresh()
+    requestAnimationFrame(() => {
+      const trigger = document.getElementById(opener.current)
+      if (trigger instanceof HTMLButtonElement && !trigger.disabled) trigger.focus()
+      else document.getElementById('framework-library-title')?.focus()
+    })
+  }
+  if (savedTarget && context) {
+    if (savedTarget.edition) return savedEdition
+      ? <FrameworkAdoption context={context} edition={editions.items.find(item => item.id === savedEdition.id) ?? savedEdition}
+        programId={savedTarget.program} onBack={back}/>
+      : <div role="status"><p>{savedEdition === undefined ? 'Loading saved published adoption…' : 'This published adoption is unavailable.'}</p>
+        <button className="button" type="button" onClick={back}>Framework library</button></div>
+    const saved = templates.items.find(item => item.code === savedTarget.template)
+    if (saved) return <FrameworkStarterWizard context={context} template={saved} existingProgramId={savedTarget.program}
+      onDirty={onDirty} onBack={back} onHome={onHome}/>
+    return <div role="status"><p>{templates.loading ? 'Loading adoption source…' : 'This adoption source is unavailable.'}</p>
+      <button className="button" type="button" onClick={back}>Framework library</button></div>
+  }
+  if (adoption && context) return adoption.kind === 'template'
+    ? <FrameworkStarterWizard context={context} template={adoption.record} onDirty={onDirty} onBack={back} onHome={onHome}/>
+    : <FrameworkAdoption context={context} edition={adoption.record} programId={editionProgram} onBack={back}/>
+
+  return <div className="framework-library-v215">
+    {setupEdition && context && <CreateProgramDialog context={context} frameworkName={setupEdition.title}
+      onClose={()=>setSetupEdition(undefined)} onCreated={id=>{
+        const edition = entries.find(entry => entry.kind === 'edition' && entry.record.id === setupEdition.id)
+        if (edition) { setEditionProgram(id); setAdoption(edition) }
+        setSetupEdition(undefined)
+      }}/>}
+    <header className="framework-library-heading">
+      <div><div className="eyebrow">FRAMEWORKS</div><h1 id="framework-library-title" tabIndex={-1}>Framework library</h1>
+        <p>Choose a baseline and tailor it to the assessment scope.</p></div>
+      <button className="button primary" id="framework-library-start" type="button" disabled={!selected || !context}
+        onClick={() => selected && openAdoption(selected, 'framework-library-start')}>Start adoption</button>
+    </header>
+    <div className="framework-library-notice">
+      <Icon name="info"/><p>Starter templates provide reference guidance. Review the source, edition and content rights before adopting a framework.</p>
+    </div>
+    <details className="framework-library-tools">
+      <summary>Search and filters</summary>
+      <div className="framework-library-filters">
+        <label>Search framework references<input type="search" placeholder="Search standards or publishers" value={query} onChange={event => setQuery(event.target.value)}/></label>
+        <label>Jurisdiction<select value={jurisdiction} onChange={event => { setJurisdiction(event.target.value); setSelectedId('') }}>
+          {Object.entries(jurisdictions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></label>
+        <label className="framework-library-in-use"><input type="checkbox" disabled={usage === null} checked={inPrograms}
+          onChange={event => setInPrograms(event.target.checked)}/> In my Programs</label>
+        <button className="button" type="button" onClick={() => {
+          setQuery(''); setJurisdiction('ALL'); setSelectedId(''); setInPrograms(false)
+        }}>Clear filters</button>
+      </div>
+    </details>
+    <div className="framework-library-grid">
+      <div className="framework-library-stack">
+        <section className="framework-library-stack" aria-label="Framework reference list">
+          {sessionLoading ? <p role="status" className="surface framework-library-state">Loading references…</p>
+            : !context ? <p role="status" className="surface framework-library-state">Sign in to view authorized framework references.</p>
+            : <>
+              {templates.loading && !templates.items.length && <p role="status" className="surface framework-library-state">Loading framework templates…</p>}
+              {editions.loading && !editions.items.length && <p role="status" className="surface framework-library-state">Loading published editions…</p>}
+              {(templates.error || editions.error || usageError) && <div role="alert" className="surface framework-library-state">
+                {templates.error && <p>Templates unavailable. {templates.error}</p>}
+                {editions.error && <p>Published editions unavailable. {editions.error}</p>}
+                {usageError && <p>Framework Program counts could not be loaded.</p>}
+                <button className="button" type="button" onClick={refresh}>Retry</button>
+              </div>}
+              {visible.map(entry => <FrameworkCard key={entry.id} entry={entry} active={selected?.id === entry.id}
+                count={activeCount(entry)} preview={entry.kind === 'template' ? previews[entry.record.code] : undefined}
+                onSelect={() => setSelectedId(entry.id)}/>)}
+              {!templates.loading && !editions.loading && !templates.error && !editions.error && (!inPrograms || usage !== null) && !visible.length &&
+                <div role="status" className="surface framework-library-state"><h2>No matching references</h2><p>Change the search or filters.</p></div>}
+              {cursor && <button className="button framework-library-more" type="button" disabled={editions.loading} onClick={() => void more()}>
+                {editions.loading ? 'Loading…' : 'Load more published editions'}
+              </button>}
+            </>}
+        </section>
+        <section className="surface framework-library-guide">
+          <header><h2>Adoption links a framework to a Program</h2><p>The source edition stays pinned.</p></header>
+          <ol>
+            <li><h3>Review requirements</h3><p>Choose scope, tailor requirements and inspect linked questions.</p></li>
+            <li><h3>Review data quality</h3><p>Check questionnaire approval and review evidence and monitoring policies.</p></li>
+            <li><h3>Assign &amp; send for review</h3><p>Confirm accountability and respondent units before independent review.</p></li>
+          </ol>
+        </section>
+      </div>
+      <aside id="framework-library-details" className="surface framework-library-inspector" aria-label="Selected framework details">
+        {selected ? <FrameworkDetails key={selected.id} entry={selected} count={activeCount(selected)}
+          preview={selected.kind === 'template' ? previews[selected.record.code] : undefined}
+          onAdopt={() => openAdoption(selected, 'framework-library-adopt')}/>
+          : <p role="status" className="framework-library-state">Select a framework to see its details.</p>}
+      </aside>
+    </div>
+  </div>
+}
+
+type EntryProps = { entry: Entry; count?: number; preview?: StarterPreview[] | null }
+
+function Mark({ entry }: { entry: Entry }) {
+  const { record } = entry
+  const code = 'code' in record ? record.code : record.framework_code
+  const mark = frameworkMark(code, record.jurisdiction)
+  return <span className={`framework-library-mark mark-${mark.toLowerCase()}`} aria-hidden="true">{mark}</span>
+}
+
+function FrameworkCard({ entry, count, preview, active, onSelect }: EntryProps & { active: boolean; onSelect: () => void }) {
+  const { record } = entry
+  const edition = 'edition' in record ? record.edition : record.edition_code
+  return <button type="button" className="surface framework-library-card" aria-label={`Select ${entry.title}`}
+    aria-controls="framework-library-details" aria-pressed={active} onClick={onSelect}>
+    <span className="framework-library-card-title">
+      <Mark entry={entry}/>
+      <span><strong>{entry.title}</strong><small>{entry.kind === 'template' ? 'Starter reference' : 'Published edition'} · {edition || 'Edition to confirm'}</small></span>
+      <Icon name="next"/>
+    </span>
+    <span className="framework-library-card-description">{entry.description}</span>
+    <span className="framework-library-card-meta">
+      {entry.kind === 'template' ? <>
+        <span>{preview ? `${preview.length} requirements` : preview === null ? 'Requirements unavailable' : 'Loading requirements…'}</span>
+        <span>{preview ? `${starterQuestionCount(preview)} linked questions` : 'Linked questions unavailable'}</span>
+        <span>{frameworkUsageLabel(count)}</span>
+      </> : <><span>{jurisdictionName(record.jurisdiction)}</span><span>{rights(entry.record.license_basis)}</span><span>{frameworkUsageLabel(count)}</span></>}
+    </span>
+  </button>
+}
+
+function FrameworkDetails({ entry, count, preview, onAdopt }: EntryProps & { onAdopt: () => void }) {
+  const { record } = entry
+  const source = safeSource('official_source' in record ? record.official_source : record.source_url)
+  const facts = entry.kind === 'template' ? [
+    ['Publisher', entry.record.publisher],
+    ['Edition', entry.record.edition || 'To confirm'],
+    ['Requirements', preview ? String(preview.length) : 'Unavailable'],
+    ['Unique questions', preview ? String(starterQuestionCount(preview)) : 'Unavailable'],
+    ['API fixture checks', 'Unavailable'],
+  ] : [
+    ['Publisher', entry.record.publisher_code],
+    ['Edition', entry.record.edition_code],
+    ['Published', entry.record.source_published_on],
+    ['Effective', entry.record.effective_on || 'Not provided'],
+    ['Content rights', rights(entry.record.license_basis)],
+  ]
+  return <>
+    <header className="framework-library-inspector-header"><Mark entry={entry}/>
+      <h2 aria-live="polite">{entry.title}</h2><p>{entry.description}</p></header>
+    <div className="framework-library-inspector-body">
+      <dl className="framework-library-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {entry.kind === 'template' && <section className="framework-library-requirements" aria-label="Starter requirements">
+        {preview?.length ? <ul>{preview.map(requirement => <li key={requirement.code}><span>{requirement.code}</span> {requirement.title}</li>)}</ul>
+          : <p role="status">{preview === undefined ? 'Loading starter requirements…' : preview === null ? 'Starter requirements could not be loaded.' : 'No starter requirements are installed.'}</p>}
+      </section>}
+      <div className="framework-library-adopt">
+        <button className="button primary" id="framework-library-adopt" type="button" onClick={onAdopt}>
+          {entry.kind === 'template' ? 'Adopt this framework' : 'Review adoption'} <Icon name="arrow"/>
+        </button>
+        <p>The selected edition stays linked to the Program. Adoption requires independent review.</p>
+        {source && <a className="button" href={source} target="_blank" rel="noopener noreferrer">Open source <Icon name="external"/></a>}
+        {entry.kind === 'template' && <details className="framework-library-guidance">
+          <summary>Source and applicability</summary>
+          <p>{entry.record.purpose}</p><p>{entry.record.applicability_prompt}</p><p>{entry.record.source_note}</p>
+          {entry.record.areas.map(area => <details key={area.code}><summary>{area.title}</summary>
+            <p>{area.assessment_prompt}</p><p>{area.evidence_examples}</p></details>)}
+        </details>}
+        <p>{frameworkUsageLabel(count)} · {jurisdictionName(record.jurisdiction)}</p>
+      </div>
+    </div>
+  </>
+}

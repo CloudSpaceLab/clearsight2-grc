@@ -1,70 +1,663 @@
-import {useEffect,useRef,useState} from 'react'
-import {command,scoped,v1} from '../programs/v1Client'
-import type {V1Context} from '../programs/v1Client'
-import type {ReferenceTemplate} from './frameworkCatalog'
-import {ProgramScopeDescription} from './ProgramScopeDescription'
-import {freshStarterConfiguration,groupHref,starterStepError,keepStarterWording} from './starterAdoptionModel'
-import type {StarterAdoption,StarterConfiguration,StarterRequirement} from './starterAdoptionModel'
-import './frameworkAdoption.css'
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../../shared/Icons'
+import { command, scoped, v1 } from '../programs/v1Client'
+import type { V1Context } from '../programs/v1Client'
+import { RecordDialog } from '../programs/RecordDialog'
+import { safeSource } from './frameworkCatalog'
+import type { ReferenceTemplate } from './frameworkCatalog'
+import { programScopeDescription } from './programScope'
+import { freshStarterConfiguration, groupHref, starterStepError, keepStarterWording, starterQuestions, restoreStarterConfiguration } from './starterAdoptionModel'
+import type { StarterAdoption, StarterConfiguration, StarterRequirement } from './starterAdoptionModel'
+import { StarterForms, StarterMonitoring, StarterPeople, StarterRequirements } from './FrameworkStarterSteps'
+import { createFrameworkProgram, programJurisdiction, readNewAdoption, writeNewAdoption } from './newFrameworkProgram'
+import type { NewAdoptionDraft, ProgramSetup, SetupCandidates } from './newFrameworkProgram'
 import './frameworkStarterWizard.css'
 
-type Program={id:string;name:string;code:string;version:number;legal_entity_id:string;owner_principal_id:string;authority_principal_id:string}
-type Aggregate={program:Program;framework_adoptions?:StarterAdoption[]}
-type Operation={command:string;can_act:boolean;reason:string;assigned_to?:{display_name:string}}
-type Scope={id:string;name:string;kind:string}
-type NativeForm={id:string;name:string;version:number;sections:{id:string;title:string}[];fields:StarterRequirement['fields']}
-const stepTitles=['Review requirements','Review monitoring & quality','Assign responsibility']
+type Program = {
+  id: string; name: string; code: string; version: number; legal_entity_id: string
+  owner_principal_id: string; authority_principal_id: string; organization_scope_id?: string; scope?: unknown; type?: string
+}
+type Aggregate = { program: Program; framework_adoptions?: StarterAdoption[] }
+type Operation = { command: string; can_act: boolean; reason: string; assigned_to?: { display_name: string } }
+type Operations = { program_id: string; program_version: number; operations: Operation[] }
+type Unit = { id: string; name: string; kind: string; filterable?: boolean; jurisdiction?: string }
+type NativeForm = { id: string; name: string; version: number; sections: { id: string; title: string }[]; fields: StarterRequirement['fields'] }
+type Action = 'draft' | 'propose' | 'approve' | 'reject' | 'create'
+const steps = [
+  ['Requirements', 'Scope, applicability and questions'],
+  ['Data quality & monitoring', 'Freshness, validation and evidence'],
+  ['People & review', 'Owner, reviewer and participating teams'],
+] as const
+const actionTitle: Record<Action, string> = {
+  draft: 'Save adoption draft', propose: 'Review adoption', approve: 'Approve adoption', reject: 'Reject adoption', create: 'Create Program draft',
+}
+const actionButton: Record<Action, string> = {
+  draft: 'Save draft', propose: 'Send for review', approve: 'Approve adoption', reject: 'Reject adoption', create: 'Create Program draft',
+}
+const actionReceipt: Record<Action, string> = {
+  draft: 'Draft saved to the Program.', propose: 'Adoption sent for independent review.',
+  approve: 'Starter adoption approved.', reject: 'Adoption rejected.', create: 'Program draft created. Choose its participating teams to continue.',
+}
 
-export function FrameworkStarterWizard({context,template,onBack,onDirty}:{context:V1Context;template:ReferenceTemplate;onBack:()=>void;onDirty?:(dirty:boolean)=>void}){
- const [canManage,setCanManage]=useState(false),[managementReason,setManagementReason]=useState('Checking template maintenance authority…')
- const [source,setSource]=useState<StarterRequirement[]>([]),[programs,setPrograms]=useState<Program[]>([]),[programId,setProgramId]=useState(''),[aggregate,setAggregate]=useState<Aggregate|null>(null),[ops,setOps]=useState<Operation[]>([])
- const [config,setConfig]=useState<StarterConfiguration|null>(null),[step,setStep]=useState(1),[selected,setSelected]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0),[rationale,setRationale]=useState(''),[dirty,setDirty]=useState(false)
- const [requirementFilter,setRequirementFilter]=useState('ALL')
- const [formChoices,setFormChoices]=useState<NativeForm[]>([])
- const [scopeQuery,setScopeQuery]=useState(''),[scopes,setScopes]=useState<Scope[]>([]),[scopeError,setScopeError]=useState(''),[reviewed,setReviewed]=useState(false)
- const [modal,setModal]=useState<'questions'|'tailor'|'library'|null>(null),[edit,setEdit]=useState<StarterRequirement|null>(null),[editRationale,setEditRationale]=useState(''),[nativeForm,setNativeForm]=useState<NativeForm|null>(null),[formId,setFormId]=useState(''),[formVersion,setFormVersion]=useState(1)
- const dialog=useRef<HTMLDialogElement>(null),returnFocus=useRef<HTMLElement|null>(null),generation=useRef(0)
- useEffect(()=>{onDirty?.(dirty);return()=>onDirty?.(false)},[dirty,onDirty])
- useEffect(()=>{if(!dirty)return;const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',before);return()=>window.removeEventListener('beforeunload',before)},[dirty])
- const scope=`${context.tenant.id}:${context.legal_entity.id}:${context.actor.id}:${template.code}`
- useEffect(()=>{let live=true;setLoading(true);setError('');Promise.all([v1<{items:StarterRequirement[];can_manage:boolean;management_reason:string}>(`/api/v1/framework-catalog/reference-templates/${encodeURIComponent(template.code)}/requirements`),v1<{items:{program:Program}[]}>(scoped('/api/v1/programs?limit=100',context))]).then(([pack,list])=>{if(live){setSource(pack.items);setCanManage(pack.can_manage);setManagementReason(pack.management_reason);setPrograms(list.items.map(x=>x.program).filter(p=>p?.legal_entity_id===context.legal_entity.id))}}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[scope,reload])
- useEffect(()=>{const current=++generation.current;setAggregate(null);setOps([]);setConfig(null);setSelected('');setRequirementFilter('ALL');setDirty(false);setReviewed(false);setStep(1);if(!programId)return;setLoading(true);Promise.all([v1<Aggregate>(scoped(`/api/v1/programs/${programId}`,context)),v1<{program_id:string;program_version:number;operations:Operation[]}>(scoped(`/api/v1/programs/${programId}/operations`,context))]).then(([a,p])=>{if(current!==generation.current)return;if(a.program?.id!==programId||a.program.legal_entity_id!==context.legal_entity.id||p.program_id!==programId||p.program_version!==a.program.version)throw Error('The Program changed. Reload before continuing.');const saved=a.framework_adoptions?.find(x=>x.template_code===template.code&&x.status!=='REJECTED');setAggregate(a);setOps(p.operations);const next=saved?.configuration?structuredClone(saved.configuration):freshStarterConfiguration(source,a.program.owner_principal_id);setConfig(next);setSelected(next.requirements[0]?.code||'');setRationale(saved&&saved.status==='DRAFT'?saved.rationale:'')}).catch(e=>{if(current===generation.current)setError(e.message)}).finally(()=>{if(current===generation.current)setLoading(false)});return()=>{generation.current++}},[programId,source,scope])
- useEffect(()=>{let live=true;setScopes([]);setScopeError('');if(!programId)return;const timer=setTimeout(()=>{v1<{items:Scope[]}>(`/api/v1/programs/${programId}/starter-respondent-units?q=${encodeURIComponent(scopeQuery.trim())}`).then(r=>{if(live)setScopes(r.items.filter(s=>['DEPARTMENT','ORGANIZATION_UNIT','FUNCTION','BUSINESS_UNIT'].includes(s.kind)))}).catch(e=>{if(live)setScopeError(e.message)})},250);return()=>{live=false;clearTimeout(timer)}},[scopeQuery,scope,programId])
- useEffect(()=>{let live=true;if(modal)dialog.current?.showModal();if(modal==='library'){setFormChoices([]);v1<{items:{template:NativeForm}[]}>('/api/v1/forms/templates?limit=100').then(r=>{if(live)setFormChoices(r.items.map(x=>x.template))}).catch(e=>{if(live)setError(e.message)})}return()=>{live=false}},[modal])
- const adoption=aggregate?.framework_adoptions?.find(a=>a.template_code===template.code&&a.status!=='REJECTED')
- const locked=!!adoption&&adoption.status!=='DRAFT'
- const owner=aggregate?.program.owner_principal_id===context.actor.id
- const can=(name:string)=>ops.some(o=>o.command===name&&o.can_act)
- const requirement=config?.requirements.find(r=>r.code===selected)
- const filteredRequirements=config?.requirements.filter(r=>requirementFilter==='ALL'||(requirementFilter==='PENDING'?!r.decision:r.decision===requirementFilter))||[]
- function filterRequirements(value:string){setRequirementFilter(value);const visible=config?.requirements.filter(r=>value==='ALL'||(value==='PENDING'?!r.decision:r.decision===value))||[];if(!visible.length)setSelected('');else if(!visible.some(r=>r.code===selected))setSelected(visible[0]!.code)}
- const currentBankRequirement=source.find(r=>r.code===selected)
- function change(next:StarterConfiguration){setConfig(next);setDirty(true);setNotice('')}
- function editRequirement(next:StarterRequirement){if(!config)return;setReviewed(false);change({...config,requirements:config.requirements.map(r=>r.code===next.code?next:r)})}
- function addBankRequirement(){if(dirty&&!confirm('Template maintenance reloads the library. Discard unsaved Program changes?'))return;returnFocus.current=document.activeElement as HTMLElement;const first=source[0];setEdit({code:'',title:'',statement:'',original_statement:'',reference:'Bank-defined starter requirement; mapping requires review',version:0,form_template_id:first?.form_template_id||'',form_template_version:first?.form_template_version||1,form_name:first?.form_name||'',form_status:first?.form_status||'DRAFT',form_approved:false,group_id:first?.group_id||'',group_title:first?.group_title||'',fields:[],decision:'',reason:''});setFormId(first?.form_template_id||'');setFormVersion(first?.form_template_version||1);setNativeForm(null);setEditRationale('');setError('');setModal('library')}
- function open(type:typeof modal){if(!requirement)return;if(type==='library'&&dirty&&!confirm('Template maintenance reloads the library. Discard unsaved Program changes?'))return;setError('');returnFocus.current=document.activeElement as HTMLElement;const target=type==='library'?(currentBankRequirement||requirement):requirement;setEdit(structuredClone(target));setEditRationale('');setNativeForm(null);setFormId(target.form_template_id);setFormVersion(target.form_template_version);setModal(type)}
- async function act(action:'draft'|'propose'|'approve'|'reject'){
-  if(!aggregate||!config||busy)return
-  if(!rationale.trim()){setError('Enter a rationale for this proposal or decision.');return}
-  if(action==='propose'){const issue=starterStepError(config,3);if(issue||!reviewed){setError(issue||'Review the questionnaire settings before submitting.');return}}
-  const current=generation.current;setBusy(true);setError('');setNotice('')
-  try{const base=`/api/v1/programs/${programId}/standards`;const result=await command<Aggregate>(scoped(action==='approve'||action==='reject'?`${base}/${adoption?.id}/${action}`:`${base}/${action}`,context),{expected_version:aggregate.program.version,rationale:rationale.trim(),...((action==='draft'||action==='propose')?{template_code:template.code,configuration:config}:{})});if(current!==generation.current)return;setAggregate(result);setDirty(false);setNotice(action==='draft'?'Draft saved to the Program.':action==='propose'?'Adoption sent for independent review.':action==='approve'?'Starter adoption approved.':'Adoption rejected.');setReload(n=>n+1)}catch(e){if(current===generation.current)setError(e instanceof Error?e.message:'The adoption could not be saved.')}finally{setBusy(false)}
- }
- async function loadForm(){setError('');setNativeForm(null);try{const form=await v1<NativeForm>(`/api/v1/forms/templates/${encodeURIComponent(formId)}/revisions/${formVersion}`);if(form.id!==formId||form.version!==formVersion)throw Error('The questionnaire revision did not match.');setNativeForm(form);if(edit&&form.sections.some(s=>s.id===edit.group_id))setEdit({...edit,form_template_id:form.id,form_template_version:form.version})}catch(e){setError(e instanceof Error?e.message:'Questionnaire unavailable.')}}
- async function saveLibrary(){if(!edit||!editRationale.trim()||edit.form_template_id!==formId||edit.form_template_version!==formVersion){setError('Enter a reason and load the selected questionnaire revision before saving.');return}setBusy(true);setError('');try{await command(`/api/v1/framework-catalog/reference-templates/${template.code}/requirements/${edit.code}`,{requirement:edit,rationale:editRationale.trim()});dialog.current?.close();setReload(n=>n+1);setNotice('Bank template updated. Existing Program adoptions retain their saved copies.')}catch(e){setError(e instanceof Error?e.message:'Library change failed.')}finally{setBusy(false)}}
- function nextStep(next:number){if(config&&next>step){const issue=starterStepError(config,next-1);if(issue){setError(issue);return}}setError('');setStep(next)}
- return <div className="framework-adoption fw-wizard">
-  <nav className="crumbs" aria-label="Breadcrumb"><button className="text-link" onClick={()=>{if(!dirty||confirm('Leave this unsaved Program draft?'))onBack()}}>Frameworks</button> › {template.title} › Adopt framework</nav>
-  <header className="adoption-heading"><div><div className="eyebrow">FRAMEWORK ADOPTION</div><h1>{template.title}</h1><p>Review starter requirements within your Program’s scope.</p><span className="pill gold">Starter material · Review required</span></div><div><span className="pill">{dirty?'Unsaved draft':adoption?.status||'New adoption'}</span><button className="button" disabled={busy||!canManage} title={managementReason} onClick={addBankRequirement}>Add starter requirement</button></div></header>
-  {error&&<div role="alert" className="fw-notice"><p>{error}</p><button className="button sm" disabled={busy} onClick={()=>{if(!dirty||confirm('Reload and discard unsaved changes?'))setReload(n=>n+1)}}>Reload</button></div>}{notice&&<p className="fw-notice" role="status">{notice}</p>}
-  <section className="surface framework-adoption-panel fw-context"><label>Program<select value={programId} disabled={busy} onChange={e=>{if(dirty&&!confirm('Switch Programs and discard this unsaved draft?'))return;setProgramId(e.target.value);setError('')}}><option value="">Select a Program</option>{programs.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label><div><small>Legal entity</small><strong>{context.legal_entity.name}</strong><ProgramScopeDescription context={context} programId={programId}/></div></section>
-  <nav className="fw-steps" aria-label="Adoption steps">{stepTitles.map((title,i)=><button key={title} aria-current={step===i+1?'step':undefined} onClick={()=>nextStep(i+1)}><span>{i+1}</span><strong>{title}</strong></button>)}</nav>
-  {loading?<p role="status">Loading framework and Program records…</p>:!config?<section className="surface framework-adoption-panel"><h2>{source.length?'Choose a Program to begin':'Starter pack unavailable'}</h2><p>{source.length?'The Program scope will guide each requirement decision.':'This legal entity has no installed starter questionnaire. Run the v1 starter backfill, then reload.'}</p></section>:<div className="fw-layout"><div className="fw-main">
-   {step===1&&<section className="surface fw-requirement-split"><aside aria-label="Starter requirements"><h2>Requirements <small>{config.requirements.length}</small></h2><label className="fw-requirement-filter">Filter requirements<select value={requirementFilter} onChange={e=>filterRequirements(e.target.value)}><option value="ALL">All requirements</option><option value="PENDING">To review</option><option value="KEEP">Default wording</option><option value="TAILOR">Tailored for Program</option><option value="REVIEW">Applicability review</option></select></label><button className="text-link" disabled={locked||!owner||busy} onClick={()=>change({...config,requirements:config.requirements.map(r=>r.decision?r:{...r,decision:'KEEP',reason:''})})}>Keep remaining defaults</button><label className="fw-mobile-select">Requirement<select value={selected} onChange={e=>setSelected(e.target.value)}>{filteredRequirements.map(r=><option key={r.code} value={r.code}>{r.title}</option>)}</select></label><div className="fw-requirement-list" onKeyDown={e=>{const index=filteredRequirements.findIndex(r=>r.code===selected);const next=e.key==='ArrowDown'?Math.min(index+1,filteredRequirements.length-1):e.key==='ArrowUp'?Math.max(0,index-1):e.key==='Home'?0:e.key==='End'?filteredRequirements.length-1:-1;if(next>=0){e.preventDefault();setSelected(filteredRequirements[next]!.code);(e.currentTarget.querySelectorAll('button')[next] as HTMLButtonElement)?.focus()}}}>{filteredRequirements.map(r=><button key={r.code} aria-pressed={selected===r.code} onClick={()=>setSelected(r.code)}><strong>{r.title}</strong><small>{r.decision==='KEEP'?'Default wording':r.decision==='TAILOR'?'Tailored for Program':r.decision==='REVIEW'?'Applicability review':'To review'}</small></button>)}</div>{!filteredRequirements.length&&<p role="status">No requirements match this filter.</p>}</aside>{requirement&&<article className="fw-requirement-detail"><small>{requirement.code} · {requirement.reference.replaceAll('\u00e2\u20ac\u201d',' - ')}</small><h2>{requirement.title}</h2><p>{requirement.statement}</p><div className="fw-linked-group"><small>Questionnaire · Version {requirement.form_template_version}</small><strong>{requirement.form_name}</strong><p>{requirement.group_title} · {requirement.fields.length} questions</p><button className="text-link" onClick={()=>open('questions')}>View questions →</button>{!locked&&owner&&currentBankRequirement&&requirement&&(currentBankRequirement.form_template_version!==requirement.form_template_version||currentBankRequirement.version!==requirement.version)&&<button className="button sm" onClick={()=>editRequirement({...currentBankRequirement,title:requirement.title,statement:requirement.statement,decision:requirement.decision,reason:requirement.reason})}>Use current bank question link</button>}</div><fieldset disabled={locked||!owner||busy}><legend>Use this requirement in your Program</legend><label className="fw-decision"><input type="radio" name="requirement-decision" checked={requirement.decision==='KEEP'} onChange={()=>{editRequirement(keepStarterWording(requirement))}}/><span><strong>Keep the default wording</strong><small>Use the template wording in this Program.</small></span></label><label className="fw-decision"><input type="radio" name="requirement-decision" checked={requirement.decision==='TAILOR'} onChange={()=>open('tailor')}/><span><strong>Tailor for this Program</strong><small>Edit the Program’s copy and record why.</small></span></label><label className="fw-decision"><input type="radio" name="requirement-decision" checked={requirement.decision==='REVIEW'} onChange={()=>editRequirement({...requirement,decision:'REVIEW'})}/><span><strong>Flag for applicability review</strong><small>Ask the independent reviewer to consider the scope.</small></span></label>{requirement.decision==='REVIEW'&&<label>Applicability reason<textarea value={requirement.reason} maxLength={2000} onChange={e=>editRequirement({...requirement,reason:e.target.value})}/></label>}{requirement.decision==='TAILOR'&&<><p><strong>Reason:</strong> {requirement.reason}</p><button className="button" onClick={()=>open('tailor')}>Edit wording</button></>}</fieldset><details><summary>Framework original</summary><p>{requirement.original_statement}</p></details><button className="button sm" disabled={busy||!canManage} title={managementReason} onClick={()=>open('library')}>Manage bank template &amp; question link</button></article>}</section>}
-   {step===2&&<section className="surface framework-adoption-panel"><h2>Monitoring &amp; data quality</h2><p>Review the exact questionnaire versions before assigning respondents.</p>{config.requirements.map(r=><article className="fw-quality" key={r.code}><div><h3>{r.group_title}</h3><p>{r.form_name} · Version {r.form_template_version} · {r.form_status}</p><span className="pill">{r.form_approved?'Independently approved':'Approval required in Forms'}</span></div><ul>{r.fields.map(f=><li key={f.id}>{f.label} <small>{f.type.replaceAll('_',' ')} · {f.required?'Required':'Optional'}</small></li>)}</ul><a className="text-link" href={groupHref(r)}>Open group in Forms →</a></article>)}<p>Configure answer expiry and approved-source checks in the questionnaire’s question settings before approval.</p><label className="fw-decision"><input type="checkbox" checked={reviewed} disabled={locked||!owner} onChange={e=>setReviewed(e.target.checked)}/><span>I have reviewed the linked questions and their available validation settings.</span></label></section>}
-   {step===3&&<section className="surface framework-adoption-panel"><h2>Program Owner &amp; respondents</h2><label>Program Owner<input readOnly value={owner?context.actor.name:ops.find(o=>o.command==='program.framework.propose')?.assigned_to?.display_name||'Assigned Program Owner'}/></label><p>Ownership comes from the Program’s saved responsibility assignment.</p><label>Find departments or units<input value={scopeQuery} disabled={locked||!owner} onChange={e=>setScopeQuery(e.target.value)} placeholder="Search departments or units"/></label>{scopeError&&<p role="alert">{scopeError}</p>}{!scopes.length&&!scopeError&&<p>No matching respondent units are available for this Program.</p>}<div className="fw-respondents">{scopes.map(s=><label className="fw-decision" key={s.id}><input type="checkbox" disabled={locked||!owner} checked={config.respondent_scope_ids.includes(s.id)} onChange={e=>change({...config,respondent_scope_ids:e.target.checked?[...config.respondent_scope_ids,s.id]:config.respondent_scope_ids.filter(id=>id!==s.id)})}/><span>{s.name}<small>{s.kind.replaceAll('_',' ').toLowerCase()}</small></span></label>)}</div><p>{config.respondent_scope_ids.length} respondent units selected.</p><details><summary>Saved respondent unit IDs</summary>{config.respondent_scope_ids.map(id=><p key={id}>{id}</p>)}</details><p>Adoption records the intended respondent units. It does not dispatch assessment requests.</p></section>}
-   <footer className="fw-footer"><button className="button" disabled={step===1} onClick={()=>nextStep(step-1)}>Back</button><span>Step {step} of 3</span><button className="button primary" disabled={step===3} onClick={()=>nextStep(step+1)}>Continue →</button></footer>
-  </div><aside className="fw-rail"><section className="surface framework-adoption-panel"><h2>Adoption review</h2><p>{config.requirements.filter(r=>r.decision).length} of {config.requirements.length} requirements reviewed</p><progress max={config.requirements.length} value={config.requirements.filter(r=>r.decision).length}/><dl><div><dt>Program edits</dt><dd>{config.requirements.filter(r=>r.decision==='TAILOR').length}</dd></div><div><dt>Applicability reviews</dt><dd>{config.requirements.filter(r=>r.decision==='REVIEW').length}</dd></div><div><dt>Linked question groups</dt><dd>{config.requirements.length}</dd></div><div><dt>Respondent units</dt><dd>{config.respondent_scope_ids.length}</dd></div></dl>{adoption?.rationale&&locked&&<div className="fw-notice"><strong>Program Owner’s rationale</strong><p>{adoption.rationale}</p></div>}{adoption?.status!=='ACTIVE'&&<label>{locked?'Review decision rationale':'Adoption rationale'}<textarea value={rationale} maxLength={2000} disabled={busy} onChange={e=>{setRationale(e.target.value);setDirty(true)}}/></label>}{!locked?<><button className="button primary" disabled={busy||!can('program.framework.propose')} onClick={()=>void act('propose')}>Send for review</button><button className="button" disabled={busy||!can('program.framework.draft')} onClick={()=>void act('draft')}>Save draft</button></>:adoption?.status==='PENDING'?<><button className="button primary" disabled={busy||!can('program.framework.approve')} onClick={()=>void act('approve')}>Approve adoption</button><button className="button" disabled={busy||!can('program.framework.reject')} onClick={()=>void act('reject')}>Reject adoption</button></>:<p>Approved starter adoption. This is not a compliance conclusion.</p>}{!owner&&!locked&&<p>The assigned Program Owner can save and submit this adoption.</p>}</section><section className="surface framework-adoption-panel"><h2>Edition details</h2><p>{template.publisher} · {template.edition||'Edition to confirm'}</p><p>{template.source_note}</p><a href={template.official_source} target="_blank" rel="noreferrer">Open source ↗</a></section></aside></div>}
-  <dialog ref={dialog} className="fw-dialog" aria-labelledby="fw-dialog-title" onKeyDown={e=>{if(e.key!=='Tab')return;const controls=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])')).filter(el=>el.getClientRects().length);const first=controls[0],last=controls[controls.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}} onClose={()=>{setModal(null);returnFocus.current?.focus()}}><header><h2 id="fw-dialog-title">{modal==='questions'?'Linked assessment questions':modal==='library'?'Manage bank starter requirement':'Tailor requirement for this Program'}</h2><button className="button sm" onClick={()=>dialog.current?.close()} aria-label="Close dialog">×</button></header>{modal!=='questions'&&error&&<p role="alert">{error}</p>}{edit&&<>{modal==='questions'?<><p>{edit.form_name} · Version {edit.form_template_version}</p><h3>{edit.group_title}</h3>{edit.fields.map(f=><section className="fw-preview-field" key={f.id}><label>{f.label}{f.required?' · Required':''}{f.type==='date'?<input type="date" disabled/>:f.type==='file'?<input type="file" disabled/>:f.type==='long_text'?<textarea disabled/>:f.type==='short_text'?<input type="text" disabled/>:<span>Response type: {f.type.replaceAll('_',' ')}{f.options?.length?<small>{f.options.join(' · ')}</small>:null}</span>}</label></section>)}<a className="button" href={groupHref(edit)}>Open this group in Forms</a></>:<>{modal==='library'&&edit.version===0&&<label>Requirement code<input value={edit.code} maxLength={64} pattern="[A-Z][A-Z0-9_]*" placeholder="BANK_ACCESS_REVIEW" onChange={e=>setEdit({...edit,code:e.target.value.toUpperCase()})}/></label>}<label>Requirement title<input maxLength={200} value={edit.title} onChange={e=>setEdit({...edit,title:e.target.value})}/></label><label>Requirement wording<textarea maxLength={2000} value={edit.statement} onChange={e=>setEdit({...edit,statement:e.target.value})}/></label>{modal==='tailor'?<label>Reason for the Program change<textarea maxLength={2000} value={edit.reason} onChange={e=>setEdit({...edit,reason:e.target.value})}/></label>:<><p>Changes affect this legal entity’s template for future adoptions. Saved Program copies remain unchanged.</p><label>Questionnaire<select value={formId} onChange={e=>{setFormId(e.target.value);const chosen=formChoices.find(f=>f.id===e.target.value);if(chosen)setFormVersion(chosen.version);setNativeForm(null)}}>{!formChoices.some(f=>f.id===formId)&&<option value={formId}>{edit.form_name}</option>}{formChoices.map(f=><option key={f.id} value={f.id}>{f.name} · Latest revision {f.version}</option>)}</select></label><label>Questionnaire version<input type="number" min={1} value={formVersion} onChange={e=>setFormVersion(Number(e.target.value))}/></label><button className="button" onClick={()=>void loadForm()}>Load questionnaire groups</button>{nativeForm&&<label>Question group<select value={edit.group_id} onChange={e=>setEdit({...edit,form_template_id:nativeForm.id,form_template_version:nativeForm.version,group_id:e.target.value})}><option value="">Select a group</option>{nativeForm.sections.filter(s=>nativeForm.fields.some(f=>f.section_id===s.id)).map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}<label>Reason for the library change<textarea value={editRationale} maxLength={2000} onChange={e=>setEditRationale(e.target.value)}/></label></>}{modal==='tailor'?<button className="button primary" onClick={()=>{if(!edit.title.trim()||!edit.statement.trim()||!edit.reason.trim()){setError('Enter the wording and reason for this Program change.');return}editRequirement({...edit,decision:'TAILOR'});dialog.current?.close()}}>Save Program wording</button>:<button className="button primary" disabled={busy||!canManage||!edit||!edit.code.trim()||edit.form_template_id!==formId||edit.form_template_version!==formVersion} onClick={()=>void saveLibrary()}>Save bank template</button>}</>}</>}</dialog>
- </div>
+export function FrameworkStarterWizard({ context, template, existingProgramId, onBack, onHome, onDirty }: {
+  context: V1Context; template: ReferenceTemplate; existingProgramId?: string; onBack: () => void; onHome: () => void; onDirty?: (dirty: boolean) => void
+}) {
+  const scope = `${context.tenant.id}:${context.legal_entity.id}:${context.actor.id}:${template.code}`
+  const draftKey = `clearsight:framework-adoption:${scope}`
+  const [restored] = useState(() => existingProgramId ? undefined : readNewAdoption(draftKey))
+  const [setup, setSetup] = useState<ProgramSetup>(() => restored?.setup ?? {
+    name: `${template.title} · ${new Date().getFullYear()}`.slice(0, 200), code: `FW-${crypto.randomUUID().toUpperCase()}`,
+    function: '', scope: '', jurisdiction: context.scope_hierarchy?.current?.jurisdiction ?? '', reviewerId: '', areaId: '', target: 'bank',
+  })
+  const attempted = useRef(!!restored?.attempted)
+  const [localSaved, setLocalSaved] = useState(!!restored)
+  const [source, setSource] = useState<StarterRequirement[]>([])
+  const [permissions, setPermissions] = useState({ canManage: false, reason: 'Checking template maintenance authority…' })
+  const [candidates, setCandidates] = useState<SetupCandidates>()
+  const [setupError, setSetupError] = useState('')
+  const [programId, setProgramId] = useState(existingProgramId || restored?.programId || '')
+  const [aggregate, setAggregate] = useState<Aggregate | null>(null)
+  const [ops, setOps] = useState<Operation[]>([])
+  const [config, setConfig] = useState<StarterConfiguration | null>(null)
+  const [step, setStep] = useState(() => {
+    const requested = existingProgramId && new URLSearchParams(window.location.search).get('adoption_step')
+    return requested === '2' ? 2 : requested === '3' ? 3 : 1
+  })
+  const [filter, setFilter] = useState('ALL')
+  const [reviewed, setReviewed] = useState(!!restored?.reviewed)
+  const [dirty, setDirty] = useState(false)
+  const [loadingPack, setLoadingPack] = useState(true)
+  const [loadingProgram, setLoadingProgram] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [unitQuery, setUnitQuery] = useState('')
+  const [targetQuery, setTargetQuery] = useState('')
+  const [targetUnits, setTargetUnits] = useState<Unit[]>([])
+  const [targetMessage, setTargetMessage] = useState('')
+  const [units, setUnits] = useState<Unit[]>([])
+  const [unitMessage, setUnitMessage] = useState('')
+  const [rationale, setRationale] = useState(restored?.rationale ?? '')
+  const [action, setAction] = useState<Action>()
+  const [actionError, setActionError] = useState('')
+  const [editing, setEditing] = useState<StarterRequirement>()
+  const [viewingQuestions, setViewingQuestions] = useState<StarterRequirement>()
+  const [bankRequirement, setBankRequirement] = useState<StarterRequirement>()
+  const [reviewError, setReviewError] = useState('')
+  const generation = useRef(0)
+  const stepHeading = useRef<HTMLHeadingElement>(null)
+  const sourcePath = `/api/v1/framework-catalog/reference-templates/${encodeURIComponent(template.code)}/requirements`
+  const path = `/api/v1/programs/${encodeURIComponent(programId)}`
+  const choosingTarget = step === 1 && !programId && setup.target === 'internal'
+  const directoryQuery = (choosingTarget ? targetQuery : unitQuery).trim()
+
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false) }, [dirty, onDirty])
+  useEffect(() => {
+    if (!dirty) return
+    const before = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', before)
+    return () => window.removeEventListener('beforeunload', before)
+  }, [dirty])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    setLoadingPack(true)
+    setError('')
+    void v1<{ items: StarterRequirement[]; can_manage: boolean; management_reason: string }>(sourcePath, { signal }).then(pack => {
+      if (signal.aborted) return
+      setSource(pack.items ?? [])
+      setPermissions({ canManage: pack.can_manage, reason: pack.management_reason })
+    }).catch(error => {
+      if (!signal.aborted) setError(error.message)
+    }).finally(() => { if (!signal.aborted) setLoadingPack(false) })
+    return () => controller.abort()
+  }, [scope, reload])
+
+  useEffect(() => {
+    if (existingProgramId || programId) return
+    const controller = new AbortController()
+    setSetupError('')
+    void v1<SetupCandidates>(scoped('/api/v1/programs/setup-candidates', context), { signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) setCandidates(value)
+    }).catch(error => { if (!controller.signal.aborted) setSetupError(error.message) })
+    return () => controller.abort()
+  }, [scope, existingProgramId, programId, reload])
+
+  useEffect(() => {
+    if (existingProgramId || programId || loadingPack) return
+    const saved = reload === 0 ? restored?.configuration : undefined
+    const compatible = restoreStarterConfiguration(source, saved, context.actor.id)
+    setConfig(compatible ?? freshStarterConfiguration(source, context.actor.id))
+    if (saved && !compatible) { setReviewed(false); setError('The starter pack changed. Review the current requirements before submitting.') }
+  }, [loadingPack, source, reload, scope])
+
+  useEffect(() => {
+    if (!programId || loadingPack) return
+    const current = ++generation.current
+    const controller = new AbortController()
+    const { signal } = controller
+    setLoadingProgram(true)
+      void Promise.all([
+        v1<Aggregate>(scoped(path, context), { signal }),
+        v1<Operations>(scoped(`${path}/operations`, context), { signal }),
+      ]).then(([record, operations]) => {
+        if (signal.aborted) return
+        if (record.program?.id !== programId || record.program.legal_entity_id !== context.legal_entity.id ||
+            operations.program_id !== programId || operations.program_version !== record.program.version) {
+          throw Error('The Program changed. Reload before continuing.')
+        }
+        const saved = record.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+        if (existingProgramId && !saved) throw Error('This Program has no saved adoption for the selected framework.')
+        if (!existingProgramId && saved && ['PENDING', 'ACTIVE'].includes(saved.status)) {
+          writeNewAdoption(draftKey)
+          setLocalSaved(false)
+          setDirty(false)
+        }
+        setAggregate(record)
+        setOps(operations.operations)
+        const draft = config ?? restored?.configuration
+        const compatible = restoreStarterConfiguration(source, draft, record.program.owner_principal_id)
+        setConfig(saved?.configuration ? structuredClone(saved.configuration) :
+          compatible ?? freshStarterConfiguration(source, record.program.owner_principal_id))
+        if (!saved && draft && !compatible) {
+          setReviewed(false)
+          setError('The starter pack changed. Review the current requirements before submitting.')
+        }
+        if (saved?.status === 'DRAFT') setRationale(saved.rationale)
+      }).catch(error => { if (!signal.aborted) setError(error.message) })
+        .finally(() => { if (!signal.aborted) setLoadingProgram(false) })
+    return () => { if (generation.current === current) generation.current++; controller.abort() }
+  }, [programId, scope, source, loadingPack])
+
+  useEffect(() => {
+    if (step !== 3 && !choosingTarget) return
+    const setChoices = choosingTarget ? setTargetUnits : setUnits
+    const setMessage = choosingTarget ? setTargetMessage : setUnitMessage
+    const eligible = (unit: Unit) => ['DEPARTMENT', 'ORGANIZATION_UNIT', 'FUNCTION', 'BUSINESS_UNIT'].includes(unit.kind)
+    const directoryMessage = (available: Unit[]) => choosingTarget && !available.some(unit => unit.filterable)
+      ? 'No selectable internal units are available in these results.'
+      : available.length ? '' : 'No matching respondent units are available for this Program.'
+    if (!programId && directoryQuery.length < 2) {
+      const available = (context.scope_hierarchy?.organization_scopes ?? []).filter(eligible)
+      setChoices(available)
+      setMessage(available.length ? directoryMessage(available) : 'Enter at least two characters to search the organization directory.')
+      return
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    setChoices([])
+    setMessage(choosingTarget ? 'Loading authorized internal units…' : 'Loading eligible respondent units…')
+    const timer = setTimeout(() => {
+      const searchPath = programId ? `${path}/starter-respondent-units` : '/api/v1/context/organization-scopes'
+      void v1<{ items: Unit[] }>(`${searchPath}?q=${encodeURIComponent(directoryQuery)}`, { signal }).then(result => {
+        if (signal.aborted) return
+        const available = (result.items ?? []).filter(eligible)
+        setChoices(available)
+        setMessage(directoryMessage(available))
+      }).catch(error => { if (!signal.aborted) setMessage(error.message) })
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [programId, scope, context.scope_hierarchy, path, step, choosingTarget, directoryQuery])
+
+  const adoption = aggregate?.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+  const locked = !!adoption && adoption.status !== 'DRAFT'
+  const owner = !programId || aggregate?.program.owner_principal_id === context.actor.id
+  const editable = !!owner && !locked && !busy
+  const operation = (value: Action) => ops.find(item => item.command === `program.framework.${value}`)
+  const canCreate = !!candidates?.owner_candidates?.some(candidate => candidate.id === context.actor.id)
+  const reviewers = (candidates?.approval_authority_candidates ?? []).filter(candidate => candidate.id !== context.actor.id)
+  const can = (value: Action) => value === 'draft' && !existingProgramId ? true : programId
+    ? !!operation(value)?.can_act : canCreate && (value === 'create' || value === 'propose')
+  const requirements = config?.requirements ?? []
+  const filtered = requirements.filter(item => filter === 'ALL' || (filter === 'PENDING' ? !item.decision : item.decision === filter))
+  const sourceLink = safeSource(template.official_source)
+  const program = aggregate?.program
+  const programScope = programScopeDescription(program?.scope)
+  const jurisdiction = programJurisdiction(context, setup)
+  const areaId = program?.organization_scope_id || setup.areaId
+  const assessmentTarget = areaId ? setup.areaName || context.scope_hierarchy?.organization_scopes?.find(unit => unit.id === areaId)?.name || 'Internal unit'
+    : choosingTarget ? '' : context.legal_entity.name
+  const ownerName = owner ? context.actor.name : operation('propose')?.assigned_to?.display_name || 'Assigned Program Owner'
+  const reviewerName = reviewers.find(candidate => candidate.id === setup.reviewerId)?.display_name || operation('approve')?.assigned_to?.display_name ||
+    (program?.authority_principal_id === context.actor.id ? context.actor.name : 'Assigned independent reviewer')
+
+  function leave() {
+    if (!busy && (!dirty || window.confirm('Leave this unsaved Program draft?'))) onBack()
+  }
+  function editSetup(next: Partial<ProgramSetup>) {
+    setSetup(current => ({ ...current, ...next }))
+    setDirty(true)
+  }
+  function change(next: StarterConfiguration) {
+    setConfig(next)
+    setDirty(true)
+    setNotice('')
+  }
+  function reviewRequirement(requirement: StarterRequirement, decision = requirement.decision) {
+    setReviewError('')
+    setEditing({ ...requirement, decision, reason: decision === requirement.decision ? requirement.reason : '' })
+  }
+  function saveRequirement(requirement: StarterRequirement) {
+    if (!config || !editable) return
+    if (!requirement.decision || (requirement.decision !== 'KEEP' && !requirement.reason.trim()) ||
+      (requirement.decision === 'TAILOR' && (!requirement.title.trim() || !requirement.statement.trim()))) {
+      setReviewError('Choose a decision and enter the wording and rationale it requires.')
+      return
+    }
+    const next = requirement.decision === 'TAILOR' ? requirement : {
+      ...keepStarterWording(requirement), decision: requirement.decision,
+      reason: requirement.decision === 'REVIEW' ? requirement.reason : '',
+    }
+    const configuration = { ...config, requirements: requirements.map(item => item.code === next.code ? next : item) }
+    setReviewed(false)
+    if (filter !== 'ALL' && (filter === 'PENDING' || filter !== next.decision)) setFilter('ALL')
+    change(configuration)
+    if (!existingProgramId && !adoption && writeNewAdoption(draftKey, { ...snapshot(), configuration, reviewed: false })) {
+      setLocalSaved(true)
+      setDirty(false)
+      setNotice('Tailoring saved in this browser tab.')
+    }
+    setEditing(undefined)
+  }
+  function openBank(requirement?: StarterRequirement) {
+    if (dirty && !window.confirm('Template maintenance reloads the library. Discard unsaved Program changes?')) return
+    const first = source[0]
+    setBankRequirement(requirement ?? {
+      code: '', title: '', statement: '', original_statement: '', reference: 'Bank-defined starter requirement; mapping requires review', version: 0,
+      form_template_id: first?.form_template_id || '', form_template_version: first?.form_template_version || 1,
+      form_name: first?.form_name || '', form_status: first?.form_status || 'DRAFT', form_approved: false,
+      group_id: first?.group_id || '', group_title: first?.group_title || '', fields: [], decision: '', reason: '',
+    })
+  }
+  function nextStep(next: number) {
+    if (busy || (next !== 1 && !config)) return
+    if (config && next > step && !locked) {
+      const issue = (!programId && !setup.name.trim() ? 'Enter the name of the new Program.'
+        : choosingTarget && !setup.areaId ? 'Choose an authorized internal unit.' : '') || starterStepError(config, 1)
+      if (issue) { setError(issue); requestAnimationFrame(() => document.getElementById('fw-adoption-error')?.focus()); return }
+    }
+    setError('')
+    setStep(next)
+    requestAnimationFrame(() => stepHeading.current?.focus())
+  }
+  function confirmAction(value: Action) {
+    if (!config || !can(value) || busy) return
+    if (value === 'draft' && !existingProgramId) {
+      if (!writeNewAdoption(draftKey, snapshot())) { setError('Draft storage is unavailable in this browser tab.'); return }
+      setLocalSaved(true)
+      setDirty(false)
+      setNotice('Adoption draft saved in this browser tab.')
+      return
+    }
+    const missingSetup = !programId && (!setup.name.trim() ? 'Enter a Program name in Requirements.'
+      : setup.target === 'internal' && !setup.areaId ? 'Choose an authorized assessment area in Requirements.'
+      : !setup.function.trim() ? 'Enter the owning function in People & review.'
+      : !reviewers.some(item => item.id === setup.reviewerId) ? 'Choose an eligible independent reviewer.' : '')
+    if (missingSetup) {
+      setError(missingSetup)
+      requestAnimationFrame(() => document.getElementById('fw-adoption-error')?.focus())
+      return
+    }
+    if (value === 'propose') {
+      const issue = starterStepError(config, 3) || (!reviewed ? 'Review the questionnaire settings before submitting.' : '')
+      if (issue) { setError(issue); requestAnimationFrame(() => document.getElementById('fw-adoption-error')?.focus()); return }
+    }
+    setActionError('')
+    setAction(value)
+  }
+  function snapshot(id = programId): NewAdoptionDraft {
+    return { setup, configuration: config ?? undefined, programId: id || undefined,
+      attempted: attempted.current, reviewed, rationale }
+  }
+  async function act(value: Action) {
+    if (!config || busy || !can(value)) return
+    if (value !== 'create' && !rationale.trim()) { setActionError('Enter a rationale for this proposal or decision.'); return }
+    const current = generation.current
+    const preparing = value === 'draft' || value === 'propose'
+    let id = programId
+    setBusy(true)
+    setActionError('')
+    setError('')
+    setNotice('')
+    try {
+      let record = aggregate
+      if (!id) {
+        const recover = attempted.current
+        attempted.current = true
+        writeNewAdoption(draftKey, snapshot())
+        id = await createFrameworkProgram(context, setup, recover)
+        writeNewAdoption(draftKey, snapshot(id))
+        if (current !== generation.current) return
+        const created = `/api/v1/programs/${encodeURIComponent(id)}`
+        record = await v1<Aggregate>(scoped(created, context))
+        if (record.program.id !== id || record.program.legal_entity_id !== context.legal_entity.id ||
+          record.program.owner_principal_id !== context.actor.id) throw Error('The new Program scope could not be verified.')
+        setAggregate(record)
+        if (value === 'propose') {
+          const authority = await v1<Operations>(scoped(`${created}/operations`, context))
+          const pending = record.framework_adoptions?.some(item => item.template_code === template.code && ['PENDING', 'ACTIVE'].includes(item.status))
+          if (authority.program_id !== id || authority.program_version !== record.program.version ||
+            (!pending && !authority.operations.some(item => item.command === 'program.framework.propose' && item.can_act))) {
+            throw Error('The Program was created. Its current authority does not allow you to submit this adoption.')
+          }
+        }
+      }
+      if (!record) throw Error('Reload the Program before retrying.')
+      if (value === 'create') {
+        setAction(undefined)
+        setNotice(actionReceipt.create)
+        setDirty(false)
+        setLocalSaved(true)
+        return
+      }
+      const existing = record.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+      const savedPath = `/api/v1/programs/${encodeURIComponent(id)}`
+      const endpoint = preparing ? `${savedPath}/standards/${value}` : `${savedPath}/standards/${existing?.id}/${value}`
+      const result = value === 'propose' && (existing?.status === 'PENDING' || existing?.status === 'ACTIVE') ? record :
+        await command<Aggregate>(scoped(endpoint, context), {
+        expected_version: record.program.version, rationale: rationale.trim(),
+        ...(preparing ? { template_code: template.code, configuration: config } : {}),
+      })
+      if (current !== generation.current) return
+      if (result.program?.id !== id || result.program.legal_entity_id !== context.legal_entity.id) throw Error('The receipt did not match the Program. Reload to verify its current version.')
+      setAggregate(result)
+      const saved = result.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+      if (saved?.configuration) setConfig(structuredClone(saved.configuration))
+      if (value === 'reject') { setConfig(freshStarterConfiguration(source, record.program.owner_principal_id)); setReviewed(false); setStep(1) }
+      if (value === 'propose' && !existingProgramId) {
+        writeNewAdoption(draftKey)
+        setLocalSaved(false)
+      }
+      if (value !== 'draft') setRationale('')
+      setDirty(false)
+      setAction(undefined)
+      setNotice(actionReceipt[value])
+      setOps([])
+      try {
+        const permissions = await v1<Operations>(scoped(`${savedPath}/operations`, context))
+        if (current === generation.current && permissions.program_id === id && permissions.program_version === result.program.version) {
+          setOps(permissions.operations)
+        }
+      } catch { if (current === generation.current) setError('Adoption permissions could not be refreshed. Reload the Program to continue.') }
+    } catch (error) {
+      if (current === generation.current) {
+        const failure = error instanceof Error ? error.message : 'The adoption could not be saved.'
+        setActionError(id && !programId ? `The Program draft exists. Retrying will use it. ${failure}` : failure)
+      }
+    } finally {
+      if (current === generation.current) {
+        if (id && id !== programId) setProgramId(id)
+        setBusy(false)
+      }
+    }
+  }
+
+  return <div className="framework-adoption fw-wizard">
+    <nav className="crumbs" aria-label="Breadcrumb"><button className="text-link" type="button" disabled={busy} onClick={onHome}>Home</button><Icon name="next"/>
+      <button className="text-link" type="button" disabled={busy} onClick={leave}>Frameworks</button><Icon name="next"/><span aria-current="page">Adoption</span></nav>
+    <header className="adoption-heading">
+      <div><div className="eyebrow">FRAMEWORK → PROGRAM</div><h1>Adopt a framework</h1>
+        <p>{template.title} · {template.edition || 'Edition to confirm'} · {dirty ? 'Unsaved changes' : adoption?.status === 'ACTIVE' ? 'Approved adoption' : adoption?.status === 'PENDING'
+          ? 'Awaiting independent review' : localSaved || adoption?.status === 'DRAFT' ? 'Saved draft' : 'Starter reference'}</p></div>
+      <div className="fw-actions"><button className="button" type="button" disabled={!config || locked || !can('draft') || busy}
+        title={operation('draft')?.reason} onClick={() => confirmAction('draft')}>Save draft</button>
+        <button className="text-link" type="button" disabled={busy} onClick={leave}>Exit</button></div>
+    </header>
+    {error && <div className="fw-notice" id="fw-adoption-error" role="alert" tabIndex={-1}>
+      <Icon name="info"/><div><p>{error}</p><button className="text-link" type="button" disabled={busy}
+        onClick={() => { if (!dirty || window.confirm('Reload and discard unsaved changes?')) setReload(value => value + 1) }}>Reload</button></div>
+    </div>}
+    {notice && <p className="fw-notice" role="status"><Icon name="check"/> {notice}</p>}
+    {!programId && setupError && <p className="fw-notice" role="status"><Icon name="info"/> {setupError}</p>}
+    <nav className="fw-steps" aria-label="Adoption steps">
+      {steps.map(([title, description], index) => <button type="button" key={title} disabled={busy || (index > 0 && !config)}
+        aria-current={step === index + 1 ? 'step' : undefined} onClick={() => nextStep(index + 1)}>
+        <span className="fw-step-number" aria-hidden="true">{step > index + 1 ? <Icon name="check"/> : index + 1}</span>
+        <span><strong>{title}</strong><small>{description}</small></span>
+      </button>)}
+    </nav>
+    <div className="fw-layout">
+      <div className="fw-main">
+        <h2 className="fw-step-focus" ref={stepHeading} tabIndex={-1}>{steps[step - 1]?.[0]}</h2>
+        {step === 1 && <section className="fw-panel">
+          <header className="fw-panel-heading"><div><h2>Program scope</h2><p>{programId ? 'Review the Program and its saved scope.' : 'Name the new Program and define what it will assess.'}</p></div></header>
+          <div className="fw-panel-body">
+            <label>Program name<input value={program?.name ?? setup.name} readOnly={!!programId || busy} maxLength={200}
+              onChange={event => editSetup({ name: event.target.value })}/></label>
+            <div className="fw-scope-choices" role="group" aria-label="Assessment scope options">
+              <button className="button" type="button" disabled={!!programId || busy} aria-pressed={!programId && setup.target === 'bank'}
+                onClick={() => editSetup({ target: 'bank', areaId: '', areaName: undefined, areaJurisdiction: undefined })}><Icon name="globe"/> Bank</button>
+              <button className="button" type="button" disabled={!!programId || busy} aria-pressed={!programId && setup.target === 'internal'}
+                onClick={() => editSetup({ target: 'internal' })}><Icon name="users"/> Internal units</button>
+              <button className="button" type="button" disabled title="Vendor engagement targets are unavailable in v1 Program adoption"><Icon name="layers"/> Vendor engagements</button>
+            </div>
+            {programId ? programScope && <p>{programScope}</p> : <div className="fw-new-program-fields">
+              {setup.target === 'internal' ? <>
+                <div className="fw-field-grid fw-target-options" role="radiogroup" aria-label="Internal assessment target">
+                  {setup.areaId && !targetUnits.some(unit => unit.id === setup.areaId) && <label>
+                    <input type="radio" name="fw-internal-target" checked readOnly/> {assessmentTarget}</label>}
+                  {targetUnits.map(unit => <label key={unit.id}>
+                    <input type="radio" name="fw-internal-target" checked={setup.areaId === unit.id} disabled={!unit.filterable}
+                      onChange={() => editSetup({ areaId: unit.id, areaName: unit.name, areaJurisdiction: unit.jurisdiction })}/>
+                    <span>{unit.name}</span></label>)}
+                </div>
+                {targetMessage && <p role="status">{targetMessage}</p>}
+                <details className="fw-target-search">
+                  <summary>Search internal units</summary>
+                  <label>Find an internal unit<input type="search" value={targetQuery} onChange={event => setTargetQuery(event.target.value)} maxLength={120}/></label>
+                </details>
+              </> : <p>Assessment target · {context.legal_entity.name}. Respondent units are assigned in Step 3.</p>}
+            </div>}
+          </div>
+        </section>}
+        {(loadingPack || loadingProgram) && <p className="fw-panel fw-panel-body" role="status">Loading framework and Program records…</p>}
+        {!loadingPack && !loadingProgram && !config && <p className="fw-panel fw-panel-body" role="status">
+          {source.length ? 'The Program or the starter configuration could not be loaded.' : 'Starter requirements are unavailable for this legal entity.'}
+        </p>}
+        {step === 1 && config && <StarterRequirements requirements={filtered} total={requirements.length} editable={editable} filter={filter}
+          onFilter={setFilter} onKeep={() => { setReviewed(false); change({ ...config, requirements: requirements.map(item => item.decision ? item : keepStarterWording(item)) }) }}
+          onReview={reviewRequirement} onApplicability={(item, included) => reviewRequirement(item, included ? 'KEEP' : 'REVIEW')}
+          onQuestions={setViewingQuestions}/>}
+        {step === 1 && permissions.canManage && <button className="button fw-add-bank" type="button" disabled={busy} onClick={() => openBank()}>Add starter requirement</button>}
+        {step === 2 && config && <StarterMonitoring config={config} editable={editable} reviewed={reviewed} onReview={setReviewed}/>}
+        {step === 3 && config && <>
+          <StarterPeople config={config} owner={ownerName} reviewer={programId ? reviewerName : setup.reviewerId} editable={editable}
+            programId={programId} assessmentTarget={assessmentTarget} edition={`${template.title}${template.edition ? ` · ${template.edition}` : ''}`}
+            reviewerOptions={programId ? undefined : reviewers} onReviewer={reviewerId => editSetup({ reviewerId })}
+            units={units} query={unitQuery} onQuery={setUnitQuery} unitMessage={unitMessage} onUnits={ids => change({ ...config, respondent_scope_ids: ids })}>
+            {!programId && <>
+              <label>Owning function<input value={setup.function} maxLength={120} required disabled={!editable}
+                onChange={event => editSetup({ function: event.target.value })}/></label>
+              {jurisdiction && <label>Jurisdiction<input readOnly value={jurisdiction}/></label>}
+              <label>Scope description (optional)<textarea value={setup.scope} maxLength={2000} disabled={!editable}
+                onChange={event => editSetup({ scope: event.target.value })}/></label>
+            </>}
+          </StarterPeople>
+          {!programId && !config.respondent_scope_ids.length && can('create') && <div className="fw-panel fw-panel-body">
+            <p>If your teams are unavailable in the directory search, create the Program draft to load its eligible teams.</p>
+            <button className="button" type="button" disabled={busy} onClick={() => confirmAction('create')}>Create Program draft</button>
+          </div>}
+        </>}
+        <footer className="fw-panel fw-footer">
+          {step === 1 ? <button className="text-link" type="button" disabled={busy} onClick={leave}>Framework library</button>
+            : <button className="button" type="button" disabled={busy} onClick={() => nextStep(step - 1)}>Back</button>}
+          <span>Step {step} of 3{dirty ? ' · Unsaved changes' : localSaved || adoption?.status === 'DRAFT' ? ' · Saved draft' : ''}</span>
+          {step < 3 ? <button className="button primary" type="button" disabled={!config || busy} onClick={() => nextStep(step + 1)}>Continue <Icon name="arrow"/></button>
+            : <button className="button primary" type="button" disabled={busy || locked || !can('propose')} title={operation('propose')?.reason}
+              onClick={() => confirmAction('propose')}>Review &amp; submit <Icon name="arrow"/></button>}
+        </footer>
+      </div>
+      <aside className="fw-panel fw-preview" aria-label="Program preview">
+        <header><div className="eyebrow">PROGRAM PREVIEW</div><h2>{program?.name || setup.name.trim() || 'Untitled Program'}</h2>
+          <span className="pill">{program?.type ? program.type.replaceAll('_', ' ').toLowerCase() : 'Starter adoption'}</span></header>
+        <div className="fw-panel-body">
+          <dl className="fw-facts">
+            <div><dt>Requirements reviewed</dt><dd>{config ? `${requirements.filter(item => item.decision).length} / ${requirements.length}` : '—'}</dd></div>
+            <div><dt>Applicability reviews</dt><dd>{config ? requirements.filter(item => item.decision === 'REVIEW').length : '—'}</dd></div>
+            <div><dt>Tailored expectations</dt><dd>{config ? requirements.filter(item => item.decision === 'TAILOR').length : '—'}</dd></div>
+            <div><dt>Unique questions</dt><dd>{starterQuestions(config?.requirements ?? source).length}</dd></div>
+            <div><dt>Participating teams</dt><dd>{config?.respondent_scope_ids.length ?? '—'}</dd></div>
+          </dl>
+          <div className="fw-preview-section"><h3>Included targets</h3><p>{assessmentTarget || 'Choose an assessment target.'}</p>{(programScope || setup.scope) && <p>{programScope || setup.scope}</p>}</div>
+          {programId && <div className="fw-preview-section fw-actions">
+            <a className="text-link" href={`?screen=programs&program=${encodeURIComponent(programId)}`}>Open Program <Icon name="arrow"/></a>
+            {program?.name && <a className="text-link" href={`?${new URLSearchParams({ screen: 'programs', program_search: program.name })}`}>View in Programs <Icon name="arrow"/></a>}
+          </div>}
+          <div className="fw-preview-section"><h3>Source edition</h3><p>{template.publisher} · {template.edition || 'Edition to confirm'}</p>
+            <p>{template.source_note}</p>{sourceLink && <a className="text-link" href={sourceLink} target="_blank" rel="noopener noreferrer">Open source <Icon name="external"/></a>}</div>
+          {adoption?.status === 'PENDING' && <div className="fw-preview-section"><h3>Independent review</h3>
+            <p>{adoption.rationale}</p><div className="fw-actions">
+              <button className="button primary" type="button" disabled={!can('approve') || busy} onClick={() => confirmAction('approve')}>Approve adoption</button>
+              <button className="button" type="button" disabled={!can('reject') || busy} onClick={() => confirmAction('reject')}>Reject adoption</button>
+            </div></div>}
+          {adoption?.status === 'ACTIVE' && <div className="fw-preview-section"><h3>Approved adoption</h3><p>The Program can use the approved starter requirements.</p></div>}
+        </div>
+      </aside>
+    </div>
+    <StarterForms requirements={config?.requirements ?? source}/>
+
+    {editing && <RecordDialog title="Review requirement" className="fw-adoption-dialog" onClose={() => setEditing(undefined)}>
+      <p><strong>{editing.code} · {editing.group_title}</strong></p><p>{editing.reference}</p>
+      <details open><summary>Framework original</summary><p>{editing.original_statement}</p></details>
+      <label>Program requirement decision<select disabled={!editable} value={editing.decision} onChange={event => {
+        setReviewError('')
+        setEditing({ ...editing, decision: event.target.value as StarterRequirement['decision'], reason: '' })
+      }}><option value="">Choose a decision</option><option value="KEEP">Keep the default wording</option>
+        <option value="TAILOR">Tailor for this Program</option><option value="REVIEW">Flag for applicability review</option></select></label>
+      <label>Requirement title<input readOnly={!editable || editing.decision !== 'TAILOR'} maxLength={200} value={editing.title}
+        onChange={event => setEditing({ ...editing, title: event.target.value })}/></label>
+      <label>Requirement wording<textarea readOnly={!editable || editing.decision !== 'TAILOR'} maxLength={2000}
+        value={editing.decision === 'KEEP' ? editing.original_statement : editing.statement} onChange={event => setEditing({ ...editing, statement: event.target.value })}/></label>
+      {(editing.decision === 'TAILOR' || editing.decision === 'REVIEW') && <label>Reason for the Program decision<textarea readOnly={!editable} maxLength={2000}
+        value={editing.reason} onChange={event => setEditing({ ...editing, reason: event.target.value })}/></label>}
+      {editing.decision === 'REVIEW' && <p>The requirement stays linked to the framework and needs an applicability decision.</p>}
+      <h3>Linked questions</h3>
+      <p>{editing.form_name} · Revision {editing.form_template_version}</p>
+      <ul className="fw-question-preview">{editing.fields.map(field => <li key={field.id}>{field.label}</li>)}</ul>
+      {reviewError && <p role="alert">{reviewError}</p>}
+      {permissions.canManage && <button className="text-link" type="button" title={permissions.reason} onClick={() => {
+        if (dirty && !window.confirm('Template maintenance reloads the library. Discard unsaved Program changes?')) return
+        setBankRequirement(structuredClone(source.find(item => item.code === editing.code) || editing))
+        setEditing(undefined)
+      }}>Manage bank template &amp; question link</button>}
+      {editable && source.some(item => item.code === editing.code && (item.version !== editing.version || item.form_template_version !== editing.form_template_version ||
+        item.form_template_id !== editing.form_template_id || item.group_id !== editing.group_id)) &&
+        <button className="text-link" type="button" onClick={() => {
+          const bank = source.find(item => item.code === editing.code)
+          if (bank) setEditing({ ...bank, title: editing.title, statement: editing.statement, decision: editing.decision, reason: editing.reason })
+        }}>Use current bank question link</button>}
+      <div className="fw-actions">
+        <button className="button" type="button" onClick={() => setEditing(undefined)}>{editable ? 'Cancel' : 'Close'}</button>
+        {editable && <button className="button primary" type="button" onClick={() => saveRequirement(editing)}>Save tailoring</button>}
+      </div>
+    </RecordDialog>}
+    {viewingQuestions && <RecordDialog title="Linked assessment questions" onClose={() => setViewingQuestions(undefined)}>
+      <p>{viewingQuestions.form_name} · Revision {viewingQuestions.form_template_version}</p><h3>{viewingQuestions.group_title}</h3>
+      <ul className="fw-question-preview">{viewingQuestions.fields.map(field => <li key={field.id}>
+        <strong>{field.label}</strong><small>{field.type.replaceAll('_', ' ')} · {field.required ? 'Required' : 'Optional'}</small>
+        {!!field.options?.length && <small>{field.options.join(' · ')}</small>}</li>)}</ul>
+      <a className="button" href={groupHref(viewingQuestions)}>Open this group in Forms <Icon name="arrow"/></a>
+    </RecordDialog>}
+    {bankRequirement && <BankRequirementDialog key={bankRequirement.code} initial={bankRequirement} path={sourcePath}
+      onClose={() => setBankRequirement(undefined)} onSaved={() => {
+        setBankRequirement(undefined)
+        setReload(value => value + 1)
+        setNotice('Bank template updated. Existing Program adoptions retain their saved copies.')
+      }}/>}
+    {action && <RecordDialog title={actionTitle[action]} className={action === 'propose' ? 'fw-adoption-dialog' : undefined}
+      closeDisabled={busy} onClose={() => setAction(undefined)}>
+      <p><strong>{program?.name || setup.name}</strong> · {template.title}</p>
+      {action === 'propose' && <p>Sending this adoption requests independent review of the pinned requirements, questionnaire links, and participating teams.</p>}
+      {action === 'propose' && !programId && <p>This creates the new Program before submitting its adoption.</p>}
+      {action === 'create' && <p>This creates a draft Program so you can load its eligible participating teams.</p>}
+      {(action === 'draft' || action === 'propose') && config && <dl className="fw-facts">
+        {action === 'propose' && <>
+          <div><dt>Assessment target</dt><dd>{assessmentTarget}</dd></div>
+          <div><dt>Program owner</dt><dd>{ownerName}</dd></div>
+          <div><dt>Independent reviewer</dt><dd>{reviewerName}</dd></div>
+        </>}
+        <div><dt>Requirements reviewed</dt><dd>{requirements.filter(item => item.decision).length} / {requirements.length}</dd></div>
+        <div><dt>Unique questions</dt><dd>{starterQuestions(requirements).length}</dd></div>
+        <div><dt>Participating teams</dt><dd>{config.respondent_scope_ids.length}</dd></div>
+      </dl>}
+      {action !== 'create' && <label>{action === 'approve' || action === 'reject' ? 'Review decision rationale' : 'Adoption rationale'}
+        <textarea value={rationale} maxLength={2000} disabled={busy} onChange={event => { setRationale(event.target.value); setDirty(true) }}/></label>}
+      {actionError && <p role="alert">{actionError}</p>}
+      <div className="fw-actions"><button className="button" type="button" disabled={busy} onClick={() => setAction(undefined)}>Cancel</button>
+        <button className="button primary" type="button" disabled={busy || !can(action)} onClick={() => void act(action)}>{busy ? 'Saving…' : actionButton[action]}</button></div>
+    </RecordDialog>}
+  </div>
+}
+
+function BankRequirementDialog({ initial, path, onSaved, onClose }: { initial: StarterRequirement; path: string; onSaved: () => void; onClose: () => void }) {
+  const [edit, setEdit] = useState(initial)
+  const [forms, setForms] = useState<NativeForm[]>([])
+  const [formId, setFormId] = useState(initial.form_template_id)
+  const [version, setVersion] = useState(initial.form_template_version)
+  const [form, setForm] = useState<NativeForm>()
+  const [rationale, setRationale] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    void v1<{ items: { template: NativeForm }[] }>('/api/v1/forms/templates?limit=100', { signal })
+      .then(result => { if (!signal.aborted) setForms(result.items.map(item => item.template)) })
+      .catch(error => { if (!signal.aborted) setError(error.message) })
+    return () => controller.abort()
+  }, [])
+  async function load() {
+    setError('')
+    setForm(undefined)
+    setBusy(true)
+    try {
+      const result = await v1<NativeForm>(`/api/v1/forms/templates/${encodeURIComponent(formId)}/revisions/${version}`)
+      if (result.id !== formId || result.version !== version) throw Error('The questionnaire revision did not match.')
+      setForm(result)
+      if (result.sections.some(group => group.id === edit.group_id)) setEdit({ ...edit, form_template_id: formId, form_template_version: version })
+    } catch (error) { setError(error instanceof Error ? error.message : 'Questionnaire unavailable.') }
+    finally { setBusy(false) }
+  }
+  async function save() {
+    if (!edit.code.trim() || !rationale.trim() || edit.form_template_id !== formId || edit.form_template_version !== version) {
+      setError('Enter a reason and load the selected questionnaire revision before saving.')
+      return
+    }
+    setError('')
+    setBusy(true)
+    try { await command(`${path}/${encodeURIComponent(edit.code)}`, { requirement: edit, rationale: rationale.trim() }); onSaved() }
+    catch (error) { setError(error instanceof Error ? error.message : 'Library change failed.') }
+    finally { setBusy(false) }
+  }
+  return <RecordDialog title="Manage bank starter requirement" onClose={onClose} closeDisabled={busy}>
+    <fieldset disabled={busy}>
+      {initial.version === 0 && <label>Requirement code<input maxLength={64} pattern="[A-Z][A-Z0-9_]*" value={edit.code}
+        onChange={event => setEdit({ ...edit, code: event.target.value.toUpperCase() })}/></label>}
+      <label>Requirement title<input maxLength={200} value={edit.title} onChange={event => setEdit({ ...edit, title: event.target.value })}/></label>
+      <label>Requirement wording<textarea maxLength={2000} value={edit.statement} onChange={event => setEdit({ ...edit, statement: event.target.value })}/></label>
+      <p>Changes apply to the bank template for future adoptions. Saved Program copies retain their reviewed revisions.</p>
+      <label>Questionnaire<select value={formId} onChange={event => {
+        setFormId(event.target.value)
+        const selected = forms.find(item => item.id === event.target.value)
+        if (selected) setVersion(selected.version)
+        setForm(undefined)
+      }}>
+        {!forms.some(item => item.id === formId) && <option value={formId}>{edit.form_name || 'Select a form'}</option>}
+        {forms.map(item => <option key={item.id} value={item.id}>{item.name} · Latest revision {item.version}</option>)}
+      </select></label>
+      <label>Questionnaire version<input type="number" min={1} value={version} onChange={event => { setVersion(Number(event.target.value)); setForm(undefined) }}/></label>
+      <button className="button" type="button" disabled={!formId || version < 1} onClick={() => void load()}>Load questionnaire groups</button>
+      {form && <label>Question group<select value={edit.group_id} onChange={event => setEdit({ ...edit, form_template_id: form.id, form_template_version: form.version, group_id: event.target.value })}>
+        <option value="">Select a group</option>{form.sections.filter(group => form.fields.some(field => field.section_id === group.id))
+          .map(group => <option value={group.id} key={group.id}>{group.title}</option>)}
+      </select></label>}
+      <label>Reason for the library change<textarea maxLength={2000} value={rationale} onChange={event => setRationale(event.target.value)}/></label>
+    </fieldset>
+    {error && <p role="alert">{error}</p>}
+    <div className="fw-actions"><button className="button" disabled={busy} type="button" onClick={onClose}>Cancel</button>
+      <button className="button primary" disabled={busy || !edit.code.trim() || edit.form_template_id !== formId || edit.form_template_version !== version}
+        type="button" onClick={() => void save()}>Save bank template</button></div>
+  </RecordDialog>
 }

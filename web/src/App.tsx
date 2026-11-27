@@ -51,7 +51,7 @@ function AppContent() {
     const location = new URL(window.location.href)
     location.searchParams.set('screen', screen)
     if (screen !== 'programs') location.searchParams.delete('program_search')
-    for(const key of ['form','version','group','tab','request','issue','queue','schedules'])location.searchParams.delete(key)
+    for(const key of ['form','version','group','tab','request','issue','queue','schedules','adoption_program','adoption_template','adoption_edition'])location.searchParams.delete(key)
     if (screen === 'programs' && programId) location.searchParams.set('program', programId)
     else location.searchParams.delete('program')
     window.history.pushState(null, '', location)
@@ -67,6 +67,6 @@ function AppContent() {
             onBackPrograms={() => navigate('programs')}
             openFrameworks={() => navigate('frameworks')} />
       : route.screen === 'assessment' ? <AssessmentWorkspace onAuthoringDirty={setFormDirty} />
-      : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}
+      : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} onHome={()=>navigate('home')} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}
   </DesignShell>
 }

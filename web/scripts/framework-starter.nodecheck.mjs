@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {freshStarterConfiguration,starterStepError,groupHref,keepStarterWording} from '../src/features/frameworks/starterAdoptionModel.ts'
+import {freshStarterConfiguration,starterStepError,groupHref,keepStarterWording,starterQuestions,restoreStarterConfiguration} from '../src/features/frameworks/starterAdoptionModel.ts'
 
 const requirement=()=>({code:'PRIVILEGED_ACCESS',title:'Review privileged digital banking access',statement:'Review privileged access and retain owner sign-off.',original_statement:'Review privileged access and retain owner sign-off.',reference:'ISO starter - mapping requires review',version:1,form_template_id:'form-iso',form_template_version:3,form_name:'ISO starter assessment',form_status:'ACTIVE',form_approved:true,group_id:'privileged_access',group_title:'Privileged access review',fields:[{id:'date',section_id:'privileged_access',label:'When was the last privileged access review completed?',type:'date',required:true},{id:'record',section_id:'privileged_access',label:'Upload the signed privileged access review record.',type:'file',required:true}],decision:'',reason:''})
 test('Program decisions are independent copies of the starter and its question group',()=>{
@@ -19,6 +19,24 @@ test('question navigation retains the configured group and revision after a newe
  assert.equal(saved.requirements[0].form_template_version,3);assert.equal(groupHref(saved.requirements[0]),'?screen=assessment&form=form-iso&version=3&group=privileged_access');assert.notEqual(groupHref(newer),groupHref(saved.requirements[0]))
 })
 test('an empty starter pack cannot be treated as reviewed',()=>assert.match(starterStepError(freshStarterConfiguration([],'owner'),3),/No starter requirements/))
+
+test('resumes reviewed wording with fresh approval metadata only for the same pinned source',()=>{
+ const source={...requirement(),form_approved:true}
+ const saved=freshStarterConfiguration([{...source,form_approved:false}],'owner')
+ Object.assign(saved.requirements[0],{decision:'TAILOR',title:'Program wording',reason:'Program rationale'})
+ const resumed=restoreStarterConfiguration([source],saved,'owner')
+ assert.equal(resumed.requirements[0].form_approved,true)
+ assert.equal(resumed.requirements[0].title,'Program wording')
+ assert.equal(restoreStarterConfiguration([{...source,form_template_version:source.form_template_version+1}],saved,'owner'),undefined)
+})
+
+test('monitoring groups shared question mappings by exact questionnaire revision',()=>{
+ const base={...requirement(),code:'A',form_template_id:'form',form_template_version:1,fields:[{id:'question',label:'Question'}]}
+ const second={...base,code:'B'}
+ const later={...base,code:'C',form_template_version:2}
+ const rows=starterQuestions([base,second,later])
+ assert.deepEqual(rows.map(row=>[row.requirement.form_template_version,row.codes]),[[1,['A','B']],[2,['C']]])
+})
 
 test('returning to default wording keeps the Program snapshot and its configured questionnaire version',()=>{
  const saved={...requirement(),title:'Bank wording',original_title:'Original title',statement:'Bank-specific statement',decision:'TAILOR',reason:'Bank scope'}

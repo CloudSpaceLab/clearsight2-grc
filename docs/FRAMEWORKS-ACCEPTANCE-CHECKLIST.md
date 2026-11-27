@@ -1,5 +1,61 @@
 # Frameworks acceptance checklist
 
+## CTO V2.15 Framework Library
+
+The [V2.15 Framework Library](design/references/clearsight-v2.15/framework-library.html) is the visual source for the v1-connected Library. The reference uses a heading and adoption action, a source notice, selectable framework cards, a three-step guide, and an edition inspector. The inspector stacks below the cards at tablet and mobile widths. The existing application shell and Home navigation provide the entry points.
+
+| Reference interaction | Live behaviour |
+| --- | --- |
+| Select a framework card | Updates the edition inspector. Cards load from v1 with bank-visible starter requirements, distinct linked questions, and active Program counts. |
+| Start adoption or adopt the selected framework | Opens a new Program adoption with the selected framework pinned. Published editions first open the new Program form. Saved starter adoptions open from their own Program. |
+| Inspect the source, requirements and questions | Uses the authorized starter pack and HTTPS publisher link. API fixture checks are displayed as unavailable because the catalogue does not supply them. |
+| Search and filter the library | Existing search, jurisdiction and active-Program filters are available under Search and filters. |
+
+The Library hands published editions to the existing published-edition review workflow. Starter references open the V2.15 adoption wizard described below.
+
+### V2.15 checks
+
+- [x] Verified eight live templates, ISO requirements and unique questions, a publisher source link, keyboard card selection, and catalogue filters.
+- [x] Verified both adoption buttons, selecting an authorized Program, the linked-questions dialog, and focus return to the Library. The demo made no adoption submission.
+- [x] Compared the Library and reference at 1440, 1162, 1100, 768, and 390 px in both themes. The breakpoint and stacking agree. The existing mobile navigation rail occupies space beside the Library.
+- [x] Used isolated browser fixtures to verify published-edition licensing, the edition adoption handoff, and catalogue error recovery.
+
+## CTO V2.15 Framework Adoption
+
+The [V2.15 Framework Adoption](design/references/clearsight-v2.15/framework-adoption.html) is the visual source for starter adoption. The page uses the reference's three steps, Program preview, scope card, expandable requirement rows, question-policy and assignment tables, and included assessment forms. Home and Frameworks keep their existing destinations.
+
+| Reference surface | Live behaviour |
+| --- | --- |
+| Program scope and requirement review | Starts with a new Program name, owning function, jurisdiction and scope. Bank uses the signed-in legal entity. Internal units use one authorized organization area. Vendor engagement targets are unavailable through this v1 workflow. Source details and form links use the pinned version. |
+| Data quality and monitoring | Shows answer expiry and saved validation binding from the pinned questionnaire. Configuration opens the relevant group in Forms. Prototype fixture execution is unavailable. |
+| People and publication | The signed-in Program Owner chooses an eligible independent reviewer and participating teams. If directory search lacks the teams, the owner can explicitly create a Program draft to load its eligible units. Cadence, due dates and named respondents are managed in the Program workspace. |
+| Save draft and final review | An unsent starter adoption stays in the current browser tab. Send for review creates the Program and submits the pinned adoption through v1. A partial submission keeps the Program ID so retries use the same draft. Saved Program adoptions continue to use revision-checked draft, approval and rejection commands. |
+
+- [x] Verified the new name field, live Program preview, and browser-tab draft resume across a reload with no Program write.
+- [x] Verified scoped creation, the adoption request, recovery from an intercepted conflict, and a single Program creation across retry. The browser test intercepted the commands.
+- [x] Opened an existing approved adoption directly through its Program context. Checked desktop, tablet and mobile overflow in both themes.
+
+- [x] Opened an approved ISO adoption from the live Library, inspected linked questions and pinned policies, verified focus return and checked the read-only owner state.
+- [x] Reviewed and tailored a NIST starter requirement, verified the questionnaire approval gate, and intercepted the v1 draft request to validate its payload without saving a record.
+- [x] Used an isolated browser fixture to verify submission with selected teams, the pending-review receipt, and the owner approval restriction.
+- [x] Compared all three steps at 1440, 1162, 768 and 390 px in light and dark. The app uses the reference's grid transitions and retains the shared shell and v1 records.
+- [x] Ran a fresh ISO/IEC 27001:2022 adoption on port 5174 in the local v1 demo database. Reviewed six requirements and the pinned Forms revision, assigned Information Security and an independent reviewer, sent the adoption for review, and confirmed the new Program in the catalogue and workspace. The adoption is pending independent review.
+- [x] Submitted from the phone layout. Removed the shared page minimum width after finding horizontal overflow at 320 px. Rechecked the three wizard steps and the Programs catalogue at phone and tablet widths in both themes. Checked the Library, Forms and Program workspace at 320 px for page-level overflow.
+- [x] Simplified Step 1 to the Program name and assessment target. Checked the required owning function in People & review, the jurisdiction from the organization context, and draft confirmation with an empty scope description. Verified checkbox entry to the centered tailoring dialog, linked questions, the rationale check, keyboard focus return, and browser draft restoration. Checked the centered dialog and visible Save tailoring action at 320, 390, 768 and 1162 px, including saving at 390 px in dark mode. A cleared checkbox flags applicability review in v1.
+- [x] Compared the prototype's centered tailoring and publication dialogs and applied the same width and mobile inset to tailoring and final review. Ran the live flow at 390 px from saving Program-specific wording through submission to the Chief Risk Officer. Verified the tailored wording in the reopened pending adoption and its Program in the filtered catalogue. Final review shows assessment target, Program owner and independent reviewer. The prototype publishes to its synthetic workspace, while v1 records a pending adoption for independent review.
+
+| Full V2.15 starter adoption walkthrough | Verified behavior and remaining differences |
+| --- | --- |
+| Library and source inspector | Selected ISO in the live Library and opened the pinned starter pack. The app retains catalogue search, source rights, the approved shared shell and real v1 records. The prototype displays synthetic packs and counts. |
+| Scope and requirements | Internal units now use a grid of directory results, retain the selected target across searches, and show its name in the preview. V1 accepts one organization scope per Program. The demo owner had no selectable internal target, so the submitted run used Bank. Vendor targets are unavailable. Verified saving tailored wording. Clearing a checkbox requests applicability review in v1. |
+| Data quality and monitoring | Inspected the centered question-policy dialog and opened the exact Forms revision. V1 stores question policy on the form revision. Fixture execution and Program-local policy overrides are unavailable here. |
+| People and review | Selected Chief Risk Officer and Information Security, inspected inherited requirement assignments, and confirmed the target and scope before submitting. V1 uses the signed-in Program owner, Program-level respondent units, and separate assessment and scheduling workflows. Requirement-level overrides are unavailable. |
+| Submission and catalogue | Sent an actual pending adoption, then followed its filtered catalogue link. V1 requires independent review before activation. All three live steps had no page-level overflow at 320, 390, 768 and 1162 px. Saved adoption links can open each step directly. |
+
+Internal units layout follow-up: changed the tall cards to compact rows like the prototype and collapsed the directory search. The checked live layout used two columns at 1162 and 768 px and one column at 390 and 320 px. Labels fit at each width. Keyboard activation and dark mode were checked for directory search at 320 px. V1 uses single-select radio controls and disables units unavailable to the signed-in owner.
+
+## Earlier inspection baseline
+
 Inspection baseline: 12 November 2026. This is a working checklist, not a claim that the items are implemented or approved. Confirm product scope and the chosen prototype before implementation. Preserve the existing application shell and Home navigation. Prototype changes belong in a separate derived folder under `docs/design/references/clearsight-2026-10/source/`; preserve archived source files. Do not use illustrative prototype records as customer data.
 
 The user identified `clearsight-framework-designs/framework-library.html` and `clearsight-framework-designs/framework-adoption.html` as the design references. These files contain their own styling and interactive JavaScript; their records and save/review actions are illustrative. Preserve the reference originals.
