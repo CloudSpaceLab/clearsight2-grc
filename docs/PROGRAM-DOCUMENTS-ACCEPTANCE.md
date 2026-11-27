@@ -46,3 +46,13 @@ Program Owner created DEMO · Documents upload walkthrough through the approved 
 Documents and Activity were checked at 1440, 900 and 390 CSS pixels in light and dark themes with no page-level horizontal overflow. Temporary viewport overrides were reset. Evidence is under output/screenshots/documents-activity-2026-11-19/. The final build and 95 frontend checks passed. The renderer adds web/package.json and web/package-lock.json to the V2 commit contents, alongside DocumentPDFPreview.tsx.
 
 The dependency audit reported three existing development dependency findings in Vite, nanoid and source-map-js. PDF.js was absent from the advisory list. Those development-tool dependency updates remain outside this workflow change.
+
+## V2.15 Documents tab
+
+The [Program workspace reference](design/references/clearsight-v2.15/program-workspace.html) supplies the assessment-evidence table and the compact linked-documents section. The React workspace keeps the previous Program filters, pending requests, exact-file inspection, PDF preview, authorized download, linked response review and upload dialogs. The existing document register serves as the complete list within the selected Program.
+
+- The main table separates the file and assessment context, submitted-by information, dates, review state and action. At phone widths, each row becomes a labeled card. Both the file name and Inspect submission open the same authorized evidence occurrence.
+- The compact Documents section shows current linked files and opens the same existing attachment workflow. After a successful document change, it rereads its bounded list.
+- The authorized file inventory returns submitter names, submission times, revision numbers and expiry when recorded. Assigned reviewer names and observed dates are unavailable in that inventory. Review decisions remain available through the existing linked response inspector.
+- The current Program Owner session showed the same 13 and 5 document or request rows on ports 4187 and 5174. Exact content requests for the saved files checked in both Programs returned 404 on both ports. The register and inspector still show saved metadata. A successful live preview or download for those files remains unverified.
+- Browser checks verified that the file title and Inspect submission request the same exact content URL. Escape returned focus to the filtered register, the historical-evidence view displayed previous occurrences, and Attach document opened the existing dialog without submitting data. The app and reference were checked at 1440, 768 and 390 px in both themes with no page-level horizontal overflow.

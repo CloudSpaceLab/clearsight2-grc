@@ -54,6 +54,11 @@ const stateTone = {
 
 const cadence: Record<number, string> = { 1: 'Monthly', 3: 'Quarterly', 6: 'Every six months', 12: 'Annually' }
 
+export function scheduleFrequency(months: number, days?: number) {
+  if (days) return days % 7 === 0 ? `Every ${days / 7} weeks` : `Every ${days} days`
+  return cadence[months] || `Every ${months} months`
+}
+
 function cyclePreview(start: string, months: number, days: number, responseDays: number) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || (months > 0 && !start.endsWith('-01')) ||
     (!months && !days) || months > 24 || days > 365 || responseDays < 1 || responseDays > 365) return null
@@ -66,7 +71,9 @@ function cyclePreview(start: string, months: number, days: number, responseDays:
   return { opens: opens.toISOString().slice(0, 10), due: due.toISOString().slice(0, 10) }
 }
 
-export function AssessmentSchedules({ context, programId, initialOpen = false, compact = false }: { context: V1Context; programId: string; initialOpen?: boolean; compact?: boolean }) {
+export function AssessmentSchedules({ context, programId, initialOpen = false, compact = false, showEmptyState = false }: {
+  context: V1Context; programId: string; initialOpen?: boolean; compact?: boolean; showEmptyState?: boolean
+}) {
   const [page, setPage] = useState<SchedulePage>()
   const [options, setOptions] = useState<Option[]>([])
   const [revision, setRevision] = useState(0)
@@ -143,15 +150,21 @@ export function AssessmentSchedules({ context, programId, initialOpen = false, c
     })
   }
 
-  if (page && !page.can_propose && !page.can_approve && !page.can_stop && page.items.length === 0) return null
+  const hasScheduleAccess = !!page && (page.can_propose || page.can_approve || page.can_stop || page.items.length > 0)
+  if (page && !hasScheduleAccess && !showEmptyState) return null
 
   const scheduleCount = page?.items.length
   return <>
     <div className={compact ? 'assessment-schedule-link' : 'surface assessment-schedule-entry'}>
       {!compact && <div><strong>Recurring assessments</strong>
-        <span>{scheduleCount === undefined ? 'Schedule settings' : `${scheduleCount} ${scheduleCount === 1 ? 'schedule' : 'schedules'}`}</span>
+        <span>{!showEmptyState ? scheduleCount === undefined ? 'Schedule settings' : `${scheduleCount} ${scheduleCount === 1 ? 'schedule' : 'schedules'}`
+          : !page ? error ? 'Schedules could not be loaded.' : 'Loading schedules…'
+          : !hasScheduleAccess ? 'No schedules are visible to this account.'
+          : scheduleCount === 0 ? 'No recurring assessments are scheduled.'
+          : `${scheduleCount} ${scheduleCount === 1 ? 'schedule' : 'schedules'}`}</span>
       </div>}
-      <button className="button sm" type="button" ref={scheduleButton} aria-haspopup="dialog" onClick={() => setOpen(true)}>View schedules</button>
+      {(!showEmptyState || hasScheduleAccess || error) &&
+        <button className="button sm" type="button" ref={scheduleButton} aria-haspopup="dialog" onClick={() => setOpen(true)}>View schedules</button>}
     </div>
     {open && <RecordDialog title={showProposal ? 'Propose a recurring assessment' : 'Recurring assessments'} closeDisabled={busy} onClose={() => {
       setOpen(false)
@@ -186,7 +199,7 @@ export function AssessmentSchedules({ context, programId, initialOpen = false, c
           <h3>{option?.name || 'Scheduled questionnaire'} · v{schedule.form_template_version}</h3>
           <span className={`pill ${stateTone[schedule.state]}`}>{stateLabel[schedule.state]}</span></header>
           <dl className="schedule-facts">
-            <div><dt>Frequency</dt><dd>{schedule.interval_days ? (schedule.interval_days % 7 === 0 ? `Every ${schedule.interval_days / 7} weeks` : `Every ${schedule.interval_days} days`) : cadence[schedule.interval_months] || `Every ${schedule.interval_months} months`}</dd></div>
+            <div><dt>Frequency</dt><dd>{scheduleFrequency(schedule.interval_months, schedule.interval_days)}</dd></div>
             <div><dt>Respondent</dt><dd>{respondent?.name || 'Assigned respondent unavailable'}</dd></div>
             <div><dt>First response due</dt><dd>{first?.due} · {schedule.time_zone}</dd></div>
             <div><dt>Cycles processed</dt><dd>{schedule.cycle_index} of {schedule.cycle_limit} · {schedule.response_days} days to respond</dd></div>

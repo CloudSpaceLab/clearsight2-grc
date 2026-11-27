@@ -9,7 +9,7 @@ import type { OverviewTarget } from './OverviewPanel'
 import { ProgramActivity } from './ProgramActivity'
 
 type Action = 'assessment'|'issue'|'document'|null
-export function ConnectedProgramWorkflows({programId,section,action,activityExportRef,days,onOpenActivityTarget,onActionDone,onCreated,onOpenAssessment,onOpenDocuments,target,onTargetHandled}:{days:number;onOpenActivityTarget:(target:OverviewTarget)=>void;target?:OverviewTarget|null;onTargetHandled?:()=>void;programId:string;section:string;action:Action;activityExportRef:{current:(()=>void)|null};onActionDone:()=>void;onCreated:()=>void;onOpenAssessment:(id?:string)=>void;onOpenDocuments:()=>void}) {
+export function ConnectedProgramWorkflows({programId,section,action,activityExportRef,days,onOpenActivityTarget,onActionDone,onCreated,onOpenAssessment,onOpenDocuments,onDocumentsChanged,target,onTargetHandled}:{days:number;onOpenActivityTarget:(target:OverviewTarget)=>void;target?:OverviewTarget|null;onTargetHandled?:()=>void;programId:string;section:string;action:Action;activityExportRef:{current:(()=>void)|null};onActionDone:()=>void;onCreated:()=>void;onOpenAssessment:(id?:string)=>void;onOpenDocuments:()=>void;onDocumentsChanged:()=>void}) {
   const {context}=useV1Session()
   const [requests,setRequests]=useState<RequestRecord[]>([]),[templates,setTemplates]=useState<Template[]>([])
   const [workspace,setWorkspace]=useState<AssessmentWorkspace|null>(null)
@@ -27,6 +27,10 @@ export function ConnectedProgramWorkflows({programId,section,action,activityExpo
     setLoading(false)
   }
   useEffect(()=>{void refresh()},[programId,context?.actor.id,section])
+  async function refreshAfterChange() {
+    await refresh()
+    if (section === 'Documents') onDocumentsChanged()
+  }
   useEffect(()=>{if(target?.requestId&&!loading){setSelected(target.requestId);onTargetHandled?.()}},[target,loading])
   if(!context)return <p className="program-context-empty" role="status">Sign in to load authorized Program workflows.</p>
   if(section==='Activity')return <ProgramActivity context={context} programId={programId} days={days} exportRef={activityExportRef} onOpen={onOpenActivityTarget}/>
@@ -35,7 +39,7 @@ export function ConnectedProgramWorkflows({programId,section,action,activityExpo
     {error&&<p className="program-context-empty" role="alert">{error}</p>}{message&&<p className="program-context-empty" role="status">{message}</p>}
     {workspace?.limited&&<p className="program-context-empty" role="status">Showing the latest 100 requests for this Program. Overview totals include all authorized records.</p>}
     {loading&&<p className="program-context-empty" role="status">Loading authorized records…</p>}
-    <V1Responses loading={loading} openSchedules={target?.schedules} initialDocumentQueue={target?.queue==='documents'} context={context} programId={programId} requests={requests} activities={workspace?.activities||[]} activitiesLimited={workspace?.activities_limited||false} onOpenAssessment={id=>{setSelected(id);onOpenAssessment(id)}} templates={templates} selected={selected} onSelect={setSelected} section={section==='Documents'?'Documents':'Assessment'} activityExportRef={activityExportRef} onRefresh={refresh} onMessage={setMessage} openDocument={action==='document'} onDocumentHandled={onActionDone}/>
+    <V1Responses loading={loading} openSchedules={target?.schedules} initialDocumentQueue={target?.queue==='documents'} context={context} programId={programId} requests={requests} activities={workspace?.activities||[]} activitiesLimited={workspace?.activities_limited||false} onOpenAssessment={id=>{setSelected(id);onOpenAssessment(id)}} templates={templates} selected={selected} onSelect={setSelected} section={section==='Documents'?'Documents':'Assessment'} activityExportRef={activityExportRef} onRefresh={refreshAfterChange} onMessage={setMessage} openDocument={action==='document'} onDocumentHandled={onActionDone}/>
     {action==='assessment'&&<AdoptedAssessmentDialog context={context} programId={programId} templates={templates} onClose={onActionDone} onCreated={async record=>{setSelected(record.id);setMessage('Assessment created for the assigned respondent.');onActionDone();await refresh();onCreated()}}/>}
   </>
 }

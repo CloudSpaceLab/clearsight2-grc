@@ -25,6 +25,7 @@ type Props = {
   programId: string
   requests: RequestRecord[]
   reviews: AssessmentReviewReceipt[]
+  reviewState: 'loading' | 'ready' | 'unavailable'
   templates: Template[]
   selected: string
   openSchedules?: boolean
@@ -34,14 +35,26 @@ type Props = {
   onMessage: (message: string) => void
 }
 
-export function ProgramAssessments({ context, programId, requests, reviews, templates, selected, openSchedules, loading, onSelect, onChanged, onMessage }: Props) {
+export function ProgramAssessments({ context, programId, requests, reviews, reviewState, templates, selected, openSchedules, loading, onSelect, onChanged, onMessage }: Props) {
   const assessmentRequests = latestRequests(requests.filter(record => !isSupportingDocumentRequest(record)))
   const record = selected ? assessmentRequests.find(item => item.id === selected) : assessmentRequests[0]
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [responsibility, setResponsibility] = useState<'all' | 'mine' | 'review'>('all')
   const detailHeading = useRef<HTMLHeadingElement>(null)
-  const state = (item: RequestRecord) => assessmentStatusLabel(item.status, assessmentReviewFor(item, reviews), item.latest_assessment_revision)
-  const visible = assessmentRequests.filter(item => {
+  const state = (item: RequestRecord) => {
+    if (item.status === 'SUBMITTED' && reviewState !== 'ready') return reviewState === 'loading' ? 'Loading review…' : 'Review unavailable'
+    return assessmentStatusLabel(item.status, assessmentReviewFor(item, reviews), item.latest_assessment_revision)
+  }
+  const mine = assessmentRequests.filter(item => item.recipient?.principal_id === context.actor.id)
+  const awaitingReview = assessmentRequests.filter(item => ['Submitted', 'Resubmitted'].includes(state(item)))
+  const groups = [
+    { id: 'all', label: 'All assignments', items: assessmentRequests },
+    { id: 'mine', label: 'Assigned to me', items: mine },
+    { id: 'review', label: 'Awaiting review', items: awaitingReview },
+  ] as const
+  const candidates = responsibility === 'mine' ? mine : responsibility === 'review' ? awaitingReview : assessmentRequests
+  const visible = candidates.filter(item => {
     const template = templates.find(form => form.id === item.form_template_id && form.version === item.form_template_version)
     return (!status || state(item) === status) &&
       [item.title, item.purpose, item.recipient?.display_name, template?.name, item.collection_period_start, item.collection_period_end]
@@ -54,13 +67,24 @@ export function ProgramAssessments({ context, programId, requests, reviews, temp
     requestAnimationFrame(() => detailHeading.current?.focus())
   }
   return <>
-    <div className="program-register-tools assessment-register-tools">
+    <section className="surface program-v215-assignment-tools" aria-label="Named response assignments">
+      <div className="program-v215-section-heading"><div><h2>Named response assignments</h2>
+        <p>Find a saved assessment cycle by respondent, form, or review status.</p></div></div>
+      <div className="program-v215-assignment-groups" role="group" aria-label="Assignment filters">
+        {groups.map(group => <button key={group.id} type="button" className="button"
+          aria-pressed={responsibility === group.id} onClick={() => setResponsibility(group.id)}>
+          {group.label} <span>{loading ? '—' : group.items.length}</span>
+        </button>)}
+      </div>
+      <div className="program-register-tools assessment-register-tools">
       <label className="program-field">Search assessments<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name, form or respondent"/></label>
       <label className="program-field">Status<select value={status} onChange={event => setStatus(event.target.value)}>
         <option value="">All statuses</option>
         {['Draft', 'Submitted', 'Changes requested', 'Resubmitted', 'Reviewed', 'Expired'].map(value => <option key={value}>{value}</option>)}
       </select></label>
-    </div>
+      <button type="button" className="button" onClick={() => { setResponsibility('all'); setSearch(''); setStatus('') }}>Clear assessment filters</button>
+      </div>
+    </section>
     <div className="program-assessment-workspace">
       <section className="surface program-cycle-browser">
         <div className="surface-heading"><h2>Assessment cycles</h2><small aria-live="polite">{visible.length} {visible.length === 1 ? 'record' : 'records'}</small></div>

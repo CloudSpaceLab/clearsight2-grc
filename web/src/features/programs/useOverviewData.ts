@@ -6,7 +6,11 @@ import type { StarterAdoption } from '../frameworks/starterAdoptionModel'
 import type { AssessmentReviewReceipt } from './AssessmentReview'
 import { validOverviewWorkspace } from './overviewModel'
 
-export type OverviewAggregate = ActivationAggregate & { framework_adoptions?: StarterAdoption[] }
+export type OverviewAggregate = ActivationAggregate & {
+  framework_adoptions?: (Omit<StarterAdoption, 'configuration'> & {
+    configuration?: StarterAdoption['configuration']; framework_code?: string; edition_code?: string
+  })[]
+}
 type OverviewSchedule = { id: string; state: string; form_template_id: string; interval_months: number; interval_days?: number; next_attempt_at: string }
 export function useOverviewData(context: V1Context | null, programId: string | null, revision: string) {
   const key = context && programId ? `${context.tenant.id}:${context.legal_entity.id}:${context.actor.id}:${programId}:${revision}` : ''

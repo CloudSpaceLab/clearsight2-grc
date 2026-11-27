@@ -65,6 +65,7 @@ function AppContent() {
         ? <ProgramWorkspace key={`${context?.actor.id || 'signed-out'}:${route.programId}`} programId={route.programId} organizationScopeId={scopeId}
             onSelectProgram={id => navigate('programs', id)}
             onBackPrograms={() => navigate('programs')}
+            onOpenHome={() => navigate('home')}
             openFrameworks={() => navigate('frameworks')} />
       : route.screen === 'assessment' ? <AssessmentWorkspace onAuthoringDirty={setFormDirty} />
       : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} onHome={()=>navigate('home')} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}

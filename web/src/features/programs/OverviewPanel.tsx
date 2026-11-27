@@ -1,78 +1,124 @@
 import { useState } from 'react'
 import { Icon } from '../../shared/Icons'
+import { programScopeDescription } from '../frameworks/programScope'
 import { RecordDialog } from './RecordDialog'
-import { ProgramSettings } from './ProgramSettings'
-import { ProgramFrameworkSummary } from './ProgramFrameworkSummary'
-import { areaReviews, recentAssessments, reviewDistribution } from './overviewModel'
-import { assessmentStatusLabel, reviewStatusTone } from './reviewStatus'
+import { assessmentDate } from './ProgramAssessments'
+import { scheduleFrequency } from './AssessmentSchedules'
 import { assessmentReviewFor } from './assessmentResponseModel'
-import { isSupportingDocumentRequest, programRequests } from './v1Client'
-import type { V1Context } from './v1Client'
+import { assessmentStatusLabel, reviewStatusTone } from './reviewStatus'
+import { requirementEvidenceLabels } from './overviewModel'
+import { responsibilityLabel } from './programActivationModel'
+import { isSupportingDocumentRequest, latestRequests, programRequests } from './v1Client'
+import type { RequirementReview, V1Context } from './v1Client'
 import type { ProgramRecord } from './programRecord'
 import type { useOverviewData } from './useOverviewData'
-import type { useProgramIssues } from './programIssues'
-import { responsibilityLabel } from './programActivationModel'
 
-export type OverviewTarget = { section: 'Overview' | 'Assessment' | 'Issues' | 'Documents'; submissionId?: string; scheduleId?: string; requestId?: string; issueId?: string; schedules?: boolean; queue?: 'responses' | 'documents' }
-type Props = { context: V1Context | null; record: ProgramRecord | null; data: ReturnType<typeof useOverviewData>; issues: ReturnType<typeof useProgramIssues>; days: number; onOpen: (target: OverviewTarget) => void; onRequirements: () => void; openFrameworks: () => void; onChanged: () => void }
-const reviewLabels = { REVIEWED: 'Evidence reviewed', FOLLOW_UP_REQUIRED: 'Follow-up required', UNASSESSED: 'Not assessed' }
-const segments = [{ key: 'reviewed', label: 'Evidence reviewed', tone: 'verified' }, { key: 'followUp', label: 'Follow-up required', tone: 'gap' }, { key: 'unassessed', label: 'Not assessed', tone: 'empty' }] as const
-function Distribution({ counts, label }: { counts: ReturnType<typeof reviewDistribution>; label: string }) {
-  return <div className="segmented-bar" role="img" aria-label={`${label}: ${counts.reviewed} evidence reviewed, ${counts.followUp} follow-up required, ${counts.unassessed} not assessed`}>
-    {segments.map(s => <span key={s.key} className={`bar-${s.tone}`} style={{ width: `${counts.total ? counts[s.key] / counts.total * 100 : 0}%` }}/>)}</div>
+export type OverviewTarget = {
+  section: 'Overview' | 'Assessment' | 'Issues' | 'Documents'
+  submissionId?: string
+  scheduleId?: string
+  requestId?: string
+  issueId?: string
+  schedules?: boolean
+  responseHistory?: boolean
+  queue?: 'responses' | 'documents'
 }
-export function ProgramOverview({ context, record, data, issues, days, onOpen, onRequirements, openFrameworks, onChanged }: Props) {
-  const [filter, setFilter] = useState('All'), [area, setArea] = useState<string | null>(null), [settings, setSettings] = useState(false), [queue, setQueue] = useState<'issues' | 'responses' | null>(null), [slide, setSlide] = useState(0), [notice, setNotice] = useState('')
-  const workspace = data.workspace, reviews = workspace?.requirement_reviews, counts = reviewDistribution(reviews || [])
-  const issueItems = issues.result.status === 'ready' ? issues.result.page.items : undefined
-  const values = [workspace?.assessment_count, workspace?.responses_to_review, issueItems?.length, workspace?.documents_to_review]
-  const labels = ['Assessment cycles', 'Responses to review', 'Open issues', 'Documents to review']
-  const actions = [() => onOpen({ section: 'Assessment' }), () => setQueue('responses'), () => setQueue('issues'), () => onOpen({ section: 'Documents', queue: 'documents' })]
+
+type Props = {
+  context: V1Context | null
+  record: ProgramRecord | null
+  data: ReturnType<typeof useOverviewData>
+  canAssign: boolean
+  onAssign: () => void
+  onOpen: (target: OverviewTarget) => void
+  onRequirements: () => void
+}
+
+export function ProgramOverview({ context, record, data, canAssign, onAssign, onOpen, onRequirements }: Props) {
+  const [inspected, setInspected] = useState<RequirementReview | null>(null)
+  const workspace = data.workspace
+  const reviews = workspace?.requirement_reviews
+  const frameworkAdoptions = data.aggregate?.framework_adoptions?.filter(adoption => adoption.status === 'ACTIVE') ?? []
   const snapshot = data.aggregate && data.operations ? { aggregate: data.aggregate, operations: data.operations } : undefined
   const owner = snapshot ? responsibilityLabel(snapshot, 'ACCOUNTABLE_OWNER') : 'Name unavailable'
-  const items = record && workspace ? recentAssessments(workspace.items, record.id, days) : []
-  const responseItems = record && workspace ? programRequests(workspace.items, record.id).filter(r => !isSupportingDocumentRequest(r) && r.status === 'SUBMITTED' && !assessmentReviewFor(r, data.reviews || [])) : []
-  const areaItems = (reviews || []).filter(r => r.area === area)
-  const suggestions = [
-    { title: 'Review submitted responses', description: 'Open the responses awaiting a review decision.', label: 'Review responses', available: (values[1] ?? 0) > 0, act: actions[1] },
-    { title: 'Follow up on Program issues', description: 'Check issue ownership, due dates and required actions.', label: 'Review issues', available: (values[2] ?? 0) > 0, act: actions[2] },
-    { title: 'Inspect supporting documents', description: 'Open submitted files and their linked review records.', label: 'Review documents', available: (values[3] ?? 0) > 0, act: actions[3] },
-  ].filter(s => s.available)
-  const suggestion = suggestions[slide % Math.max(1, suggestions.length)]
+  const assessments = record && workspace
+    ? latestRequests(programRequests(workspace.items, record.id).filter(item => !isSupportingDocumentRequest(item))) : []
+  const nextResponse = assessments.find(item => item.recipient?.principal_id && ['DRAFT', 'READY', 'OPEN', 'CHANGES_REQUESTED'].includes(item.status))
+  const assessment = nextResponse ?? assessments[0]
+  const receipt = assessment && data.reviews ? assessmentReviewFor(assessment, data.reviews) : undefined
+  const reviewer = receipt && receipt.reviewed_by === context?.actor.id ? context?.actor.name
+    : workspace?.activities.find(item => item.request_id === assessment?.id && item.actor === receipt?.reviewed_by)?.actor_name
+  const activeSchedules = data.schedules?.filter(item => item.state === 'ACTIVE' &&
+    (!assessment || item.form_template_id === assessment.form_template_id))
+  const activeSchedule = activeSchedules?.[0]
+  const status = assessment ? assessmentStatusLabel(assessment.status, receipt, assessment.latest_assessment_revision) : undefined
   return <>
-    {notice && <p className="overview-note" role="status">{notice}</p>}
-    <div className="metric-grid" aria-label="Program measures">{labels.map((label, i) => <article className="metric-card" key={label}>
-      <div className="metric-top"><span>{label}</span><Icon name={i === 2 ? 'info' : 'form'}/></div>
-      <div className={`metric-value${values[i] == null ? ' empty-value' : ''}`}>{values[i] ?? '—'}<span>{values[i] === 1 ? 'record' : 'records'}</span></div>
-      <div className="metric-info">{values[i] == null ? data.loading ? 'Loading records…' : 'Records unavailable' : i === 2 && issues.result.status === 'ready' && issues.result.page.next_cursor ? 'Visible page · more issues available' : 'Current Program records'}</div>
-      <button className="text-link metric-drill" type="button" disabled={values[i] == null} onClick={actions[i]}>{['View assessments', 'Review responses', 'View issues', 'Review documents'][i]} <Icon name="next"/></button>
-    </article>)}</div>
-    <div className="dashboard-grid overview-dashboard"><div className="primary-stack">
-      <section className="surface coverage-surface" aria-labelledby="coverage-heading"><div className="surface-heading"><div><h2 id="coverage-heading">Requirement coverage</h2><p>{reviews ? `${reviews.length} approved requirements · evidence review outcomes` : 'Approved requirement evidence reviews'}</p></div><button type="button" className="text-link" onClick={onRequirements}>All requirements <Icon name="next"/></button></div>
-        {reviews ? <div className="coverage-summary"><Distribution counts={counts} label="Requirement evidence distribution"/><div className="legend">{segments.map(s => <span key={s.key}><i className={`legend-square ${s.tone === 'empty' ? 'unassessed' : s.tone}`}/>{s.label} <strong>{counts[s.key]}</strong></span>)}</div></div> : <div className="program-context-empty" role="status">{data.loading ? 'Loading requirement reviews…' : 'Requirement reviews could not be loaded.'}{!data.loading && <button className="text-link" onClick={data.retry}>Retry</button>}</div>}
-        <div className="area-head"><strong>By control area</strong><div className="mini-tabs" role="group" aria-label="Control area filter">{['All', 'Follow-up', 'Unassessed'].map(value => <button type="button" key={value} aria-pressed={filter === value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)} disabled={!reviews}>{value}</button>)}</div></div>
-        <div className="area-table-head"><span>Control area</span><span>Distribution</span><span>Reviewed</span></div>
-        <div className="area-rows">{areaReviews(reviews || []).filter(a => filter === 'All' || (filter === 'Follow-up' ? a.followUp > 0 : a.unassessed > 0)).map(a => <button type="button" className="area-row" key={a.area} onClick={() => setArea(a.area)} aria-label={`View ${a.area} requirements`}>
-          <span className="area-label"><strong>{a.area}</strong><small>{a.followUp ? `${a.followUp} ${a.followUp === 1 ? 'requires' : 'require'} follow-up` : `${a.total} approved ${a.total === 1 ? 'requirement' : 'requirements'}`}</small></span><Distribution counts={a} label={a.area}/><span className="area-count">{a.reviewed + a.followUp}<small> / {a.total}</small></span>
-        </button>)}{reviews && !areaReviews(reviews).some(a => filter === 'All' || (filter === 'Follow-up' ? a.followUp > 0 : a.unassessed > 0)) && <p className="program-context-empty" role="status">{reviews.length ? 'No control areas match this filter.' : 'No approved requirements in this Program.'}</p>}</div>
-        <footer className="surface-footer"><span>Evidence review does not establish compliance.</span><button type="button" className="text-link" onClick={onRequirements}>Open requirements <Icon name="next"/></button></footer>
-      </section>
-      <section className="surface assessments-surface"><div className="surface-heading"><div><h2>Recent assessments</h2><p>Updated in the last {days} days · current posture unchanged</p></div><button type="button" className="text-link" onClick={actions[0]}>View assessments <Icon name="next"/></button></div>
-        <div className="assessment-table-wrap"><table className="assessment-table overview-recent-table"><thead><tr><th>Assessment</th><th>Owner</th><th>Updated</th><th>Status</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{items.map(r => { const status = r.status === 'SUBMITTED' && !data.reviews ? 'Review unavailable' : assessmentStatusLabel(r.status, assessmentReviewFor(r, data.reviews || []), r.latest_assessment_revision); return <tr key={r.id}><td><strong>{r.title}</strong><small>{r.known_facts?.period_start ? `Period ${r.known_facts.period_start}` : 'Assessment cycle'}</small></td><td>{r.recipient?.display_name || (r.recipient?.principal_id === context?.actor.id ? context?.actor.name : 'Not recorded')}</td><td>{new Date(r.updated_at).toLocaleDateString()}</td><td><span className={`pill ${reviewStatusTone[status] || ''}`}>{status}</span></td><td><button type="button" className="table-action" aria-label={`View assessment ${r.title}`} onClick={() => onOpen({ section: 'Assessment', requestId: r.id })}>View →</button></td></tr> })}{!items.length && <tr><td colSpan={5}>{data.loading ? 'Loading assessments…' : !workspace ? 'Assessments unavailable.' : 'No assessments updated during this period.'}</td></tr>}</tbody></table></div>
-        {workspace?.limited && <p className="overview-note">Recent activity is limited to the latest 100 requests. Summary totals include all authorized records.</p>}
-      </section>
-    </div><aside className="context-stack" aria-label="Program details and actions">
-      <section className="surface actions-surface"><div className="surface-heading compact"><div><h2>Needs attention</h2><p>Current issues and review queues</p></div>{values.slice(1).every(v => v != null) && <span className="counter">{values.slice(1).reduce<number>((sum, n) => sum + (n || 0), 0)}</span>}</div><div className="action-list">{[2, 1, 3].map(i => <button type="button" className="action-entry" key={i} disabled={values[i] == null} onClick={actions[i]}><span className={`action-symbol ${i === 2 ? 'danger' : i === 1 ? 'warm' : 'blue'}`}><Icon name={i === 2 ? 'info' : 'form'}/></span><span><strong>{values[i] ?? '—'} {i === 2 ? `open ${values[i] === 1 ? 'issue' : 'issues'}` : i === 1 ? `${values[i] === 1 ? 'response' : 'responses'} awaiting review` : `${values[i] === 1 ? 'document' : 'documents'} awaiting review`}</strong><small>{i === 2 ? 'Check findings and corrective actions' : i === 1 ? 'Open submitted questions and answers' : 'Inspect files and linked reviews'}</small></span><Icon name="next"/></button>)}</div></section>
-      <section className="surface links-surface"><div className="surface-heading compact"><h2>Program setup</h2><button type="button" className="text-link" disabled={!data.aggregate} onClick={() => setSettings(true)}>Edit <Icon name="next"/></button></div>
-        {context && record ? <ProgramFrameworkSummary context={context} programId={record.id} revision={record.source_revision}/> : <p className="overview-note">Select a Program.</p>}
-        <div className="context-row"><span className="context-icon"><Icon name="form"/></span><div><strong>Assessment cadence</strong><small>{data.schedules ? data.schedules.filter(s=>s.state==='ACTIVE').length ? data.schedules.filter(s=>s.state==='ACTIVE').map(s=>s.interval_days?`Every ${s.interval_days} days`:({1:'Monthly',3:'Quarterly',6:'Every six months',12:'Annually'}[s.interval_months]||`Every ${s.interval_months} months`)).join(' · ') : 'No active recurring schedules' : 'Schedule records unavailable'}</small><button type="button" className="text-link" onClick={() => onOpen({ section: 'Assessment', schedules: true })}>View assessment schedules <Icon name="next"/></button></div></div>
-        <div className="context-row"><span className="context-icon"><Icon name="users"/></span><div><strong>{owner}</strong><small>Accountable owner · Next Program review not configured</small><small>{record?.owning_function} · {record?.jurisdiction || 'Jurisdiction not specified'}</small></div></div>
-        <button type="button" className="inline-route" onClick={openFrameworks}>Review source and applicability <Icon name="next"/></button>
-      </section>
-      <section className="surface assist-surface"><div className="assistant-header"><div className="assistant-name"><Icon name="info"/><h2>ClearSight Copilot</h2></div><span className="tag neutral">Program actions</span></div><div className="assistant-body"><div className="orb" aria-hidden="true"><span className="orb-core"/></div><div className="assistant-content"><span className="assistant-kicker">Suggested action <span>{suggestion ? `${slide % suggestions.length + 1} of ${suggestions.length}` : '—'}</span></span><h3>{suggestion?.title || 'No suggested action available'}</h3><p>{suggestion?.description || (data.loading ? 'Loading Program records…' : 'Use the Program tabs to inspect available records.')}</p>{suggestion && <button type="button" className="assistant-action" onClick={suggestion.act}>{suggestion.label} <Icon name="next"/></button>}</div></div>{suggestions.length > 1 && <div className="assistant-bottom"><button type="button" className="icon-switch" aria-label="Previous suggestion" onClick={() => setSlide(n => (n + suggestions.length - 1) % suggestions.length)}>‹</button><div className="assistant-dots">{suggestions.map((s, i) => <button type="button" key={s.title} className={slide % suggestions.length === i ? 'selected' : ''} aria-label={`Suggestion ${i + 1}`} aria-pressed={slide % suggestions.length === i} onClick={() => setSlide(i)}/>)}</div><button type="button" className="icon-switch" aria-label="Next suggestion" onClick={() => setSlide(n => (n + 1) % suggestions.length)}>›</button></div>}<p className="assist-footnote">Record-based shortcuts · no AI assessment{data.asOf ? ` · Checked ${new Date(data.asOf).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</p></section>
-    </aside></div>
-    {area && <RecordDialog title={`${area} requirements`} onClose={() => setArea(null)}><p>Approved requirements and current evidence-review outcomes for this area.</p><div className="assessment-table-wrap"><table className="assessment-table"><thead><tr><th>Requirement</th><th>Evidence review</th></tr></thead><tbody>{areaItems.map(r => <tr key={r.id}><td>{r.title}</td><td>{reviewLabels[r.outcome]}</td></tr>)}</tbody></table></div><p className="overview-note">Evidence review is separate from a compliance conclusion.</p><button className="button" type="button" onClick={() => { setArea(null); onRequirements() }}>Open requirements and linked controls</button><button className="text-link" type="button" onClick={() => { setArea(null); onOpen({ section: 'Assessment' }) }}>View assessments <Icon name="next"/></button></RecordDialog>}
-    {queue && <RecordDialog title={queue === 'issues' ? 'Open Program issues' : 'Responses awaiting review'} onClose={() => setQueue(null)}>{queue === 'issues' ? <div className="overview-queue">{issueItems?.map(issue => <button className="program-register-record" type="button" key={issue.id} onClick={() => { setQueue(null); onOpen({ section: 'Issues', issueId: issue.id }) }}><strong>{issue.reference} · {issue.title}</strong><small>{issue.status.replaceAll('_', ' ')}</small><span>Open →</span></button>)}{!issueItems?.length && <p>No visible open issues.</p>}{issues.result.status === 'ready' && issues.result.page.next_cursor && <button className="text-link" onClick={() => { setQueue(null); onOpen({ section: 'Issues' }) }}>View all issues</button>}</div> : <div className="overview-queue">{!data.reviews ? <p role="status">Review decisions could not be loaded. Refresh the Overview before selecting a pending response.</p> : responseItems.map(r => <button className="program-register-record" type="button" key={r.id} onClick={() => { setQueue(null); onOpen({ section: 'Assessment', requestId: r.id }) }}><strong>{r.title}</strong><small>{r.recipient?.display_name || 'Assigned respondent'}</small><span>Review →</span></button>)}{data.reviews && !responseItems.length && <p>{workspace?.limited && workspace.responses_to_review ? 'Pending responses are outside the latest request page. Open assessments to inspect available records.' : 'No responses awaiting review in the available request records.'}</p>}</div>}</RecordDialog>}
-    {settings && context && data.aggregate && <ProgramSettings context={context} aggregate={data.aggregate} operations={data.operations} onClose={() => setSettings(false)} onChanged={() => { setNotice('Program settings saved.'); data.retry(); onChanged() }}/ >}
+    <div className="program-v215-overview">
+      <div className="primary-stack">
+        <section className="surface program-v215-outcomes" aria-labelledby="outcomes-heading">
+          <div className="program-v215-section-heading"><div><h2 id="outcomes-heading">Requirement outcomes</h2>
+            <p>{context?.legal_entity.name ? `${context.legal_entity.name} · ` : ''}Compliance conclusions unavailable</p></div>
+            <button type="button" className="text-link" onClick={onRequirements} disabled={!record}>All requirements</button></div>
+          {reviews?.length ? <table className="program-v215-table" role="table" aria-label="Requirement outcomes">
+            <thead role="rowgroup"><tr role="row"><th scope="col">Requirement</th><th scope="col">Conclusion</th>
+              <th scope="col" className="program-v215-reviewed">Reviewed</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
+            <tbody role="rowgroup">{reviews.map(item => <tr role="row" key={item.id}>
+              <th scope="row" role="rowheader"><strong>{item.title}</strong>{item.area !== item.title && <small>{item.area}</small>}</th>
+              <td role="cell" data-label="Conclusion"><span className="pill">Unavailable</span></td>
+              <td role="cell" data-label="Reviewed" className="program-v215-reviewed">
+                <span aria-label="No conclusion date">—</span>
+              </td>
+              <td role="cell" className="program-v215-row-action"><button type="button" className="button"
+                onClick={() => setInspected(item)} aria-label={`Inspect ${item.title}`}>Inspect</button></td>
+            </tr>)}</tbody>
+          </table> : <p className="program-v215-message" role="status">{data.loading ? 'Loading requirement reviews…'
+            : workspace ? 'No requirement evidence reviews are available.'
+            : <>Requirement reviews could not be loaded. {record && <button type="button" className="text-link" onClick={data.retry}>Retry</button>}</>}</p>}
+        </section>
+        <p className="program-v215-disclosure"><Icon name="info"/>Each scoped requirement needs a separate compliance conclusion after evidence review. Inspect a requirement to see its evidence review.</p>
+      </div>
+      <aside className="program-v215-rail" aria-label="Program details and actions">
+        <section className="surface program-v215-rail-card"><h2>Next assessment</h2>
+          {assessment && <p>{nextResponse ? assessment.title : `Latest assessment · ${assessment.title}`}</p>}
+          <dl className="program-v215-facts">
+            <div><dt>Status</dt><dd>{status ? <span className={`pill ${reviewStatusTone[status] || ''}`}>{status}</span>
+              : data.loading ? 'Loading…' : workspace ? 'No assessments' : 'Unavailable'}</dd></div>
+            <div><dt>Respondents</dt><dd>{assessment?.recipient?.display_name || 'Unavailable'}</dd></div>
+            <div><dt>Due</dt><dd>{assessmentDate(assessment?.deadline) || 'Unavailable'}</dd></div>
+            <div><dt>Cadence</dt><dd>{activeSchedules ? !activeSchedule ? 'No active schedule'
+              : activeSchedules.length === 1 ? scheduleFrequency(activeSchedule.interval_months, activeSchedule.interval_days)
+              : 'Multiple active schedules' : 'Unavailable'}</dd></div>
+            <div><dt>Reviewer</dt><dd>{reviewer || 'Unavailable'}</dd></div>
+          </dl>
+          <button type="button" className="button primary" disabled={!record}
+            onClick={assessment ? () => onOpen({ section: 'Assessment', requestId: assessment.id }) : canAssign ? onAssign : () => onOpen({ section: 'Assessment' })}>
+            {assessment ? 'Open assessment' : canAssign ? 'Assign people to this target' : 'View assessments'}
+          </button>
+        </section>
+        <section className="surface program-v215-rail-card"><h2>Source &amp; accountability</h2>
+          <dl className="program-v215-facts">
+            <div><dt>Framework</dt><dd>{frameworkAdoptions.map(item => item.framework_code || item.template_code).filter(Boolean).join(', ') || 'Unavailable'}</dd></div>
+            <div><dt>Pinned edition</dt><dd>{frameworkAdoptions.map(item => item.edition_code).filter(Boolean).join(', ') || 'Unavailable'}</dd></div>
+            <div><dt>Program owner</dt><dd>{owner}</dd></div>
+            <div className="program-v215-fact-description"><dt>Applicable basis</dt><dd>{programScopeDescription(data.aggregate?.program.scope) || 'Unavailable'}</dd></div>
+          </dl>
+        </section>
+      </aside>
+    </div>
+    {inspected && <RequirementEvidenceDialog record={inspected} onClose={() => setInspected(null)}
+      onRequirements={() => { setInspected(null); onRequirements() }}/>}
   </>
+}
+
+export function RequirementEvidenceDialog({ record, onClose, onRequirements }: {
+  record: RequirementReview; onClose: () => void; onRequirements: () => void
+}) {
+  return <RecordDialog title={record.title} onClose={onClose} className="program-v215-evaluation-dialog">
+    <dl className="program-v215-facts">
+      <div><dt>Control area</dt><dd>{record.area}</dd></div>
+      <div><dt>Evidence review</dt><dd>{requirementEvidenceLabels[record.outcome]}</dd></div>
+      <div><dt>Compliance conclusion</dt><dd>Unavailable</dd></div>
+    </dl>
+    <button type="button" className="button" onClick={onRequirements}>Open requirements</button>
+  </RecordDialog>
 }

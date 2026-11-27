@@ -1,6 +1,12 @@
 import { isSupportingDocumentRequest, latestRequests, programRequests } from './v1Client.ts'
 import type { AssessmentWorkspace, RequestRecord, RequirementReview } from './v1Client.ts'
 
+export const requirementEvidenceLabels: Record<RequirementReview['outcome'], string> = {
+  REVIEWED: 'Evidence reviewed',
+  FOLLOW_UP_REQUIRED: 'Follow-up required',
+  UNASSESSED: 'Not assessed',
+}
+
 export function validOverviewWorkspace(value: AssessmentWorkspace, programId: string) {
   return !!value && ['assessment_count', 'responses_to_review', 'documents_to_review'].every(key => Number.isSafeInteger(value[key as keyof AssessmentWorkspace]) && Number(value[key as keyof AssessmentWorkspace]) >= 0) &&
     Array.isArray(value.items) && value.items.every(r => r.subject_type === 'PROGRAM' && r.subject_id === programId && typeof r.id === 'string' && Number.isFinite(Date.parse(r.updated_at))) &&
