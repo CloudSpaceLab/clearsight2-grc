@@ -5,7 +5,12 @@
   overflow-wrap: anywhere;
 }
 
-.question-quality-settings > summary {
+.question-source-settings {
+  margin-top: 12px;
+  border-top: 1px solid var(--stroke, var(--border));
+}
+
+.question-source-settings > summary {
   min-height: 44px;
   align-content: center;
   cursor: pointer;
@@ -13,7 +18,13 @@
   font-weight: 650;
 }
 
-.question-quality-settings > label {
+.question-source-settings > summary span {
+  margin-inline-start: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.question-quality-settings label {
   display: grid;
   gap: 8px;
   margin: 12px 0;
@@ -21,13 +32,13 @@
   font-weight: 600;
 }
 
-.question-quality-settings > p {
+.question-quality-settings p {
   margin: 12px 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
 }
 
-.question-quality-settings > button {
+.question-source-settings > button {
   margin: 4px 8px 4px 0;
 }

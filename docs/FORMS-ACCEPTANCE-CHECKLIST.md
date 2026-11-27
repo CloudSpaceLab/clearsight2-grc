@@ -69,6 +69,8 @@ An unchecked item is not yet accepted, even if some underlying code exists. Chec
 
 ## 6. Form authoring and lifecycle
 
+- [x] Answer expiry is visible on the question card. The Create form editor hides source verification controls. Verified the layout at 1440, 768 and 390 px in light and dark on port 5174.
+
 The user confirmed form creation is in scope on 11 November. The [create-form prototype](design/references/clearsight-2026-10/source/clearsight-designs-01-05/create-form-revision/index.html) guides the authoring UI. The existing Forms assessment workspace remains available. The v1 backend exposes form-library creation, revision and transition routes, as well as Program-specific form and collection routes; route availability is not proof of complete functionality.
 
 - [ ] Authorized users can create a form, add and edit sections and supported question types, validate it and save a draft. Full prototype parity, advanced settings and failure cases remain to be verified.

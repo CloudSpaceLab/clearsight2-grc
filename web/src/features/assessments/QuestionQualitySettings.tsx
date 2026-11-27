@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { v1 } from '../programs/v1Client'
 import type { ValidationBinding } from './formAuthoringModel'
 import './questionQualitySettings.css'
@@ -16,12 +16,14 @@ type ApprovedBinding = {
   selected_fields: string[]
 }
 
-export function QuestionQualitySettings({ field, editable, update }: {
+export function QuestionQualitySettings({ field, editable, update, showSourceVerification = true }: {
   field: QuestionQualityOptions & { type: string }
   editable: boolean
   update: (change: QuestionQualityOptions) => void
+  showSourceVerification?: boolean
 }) {
   const saved = field.validation_binding
+  const expiryHelp = useId()
   const [bindingId, setBindingId] = useState(saved?.binding_id ?? '')
   const [version, setVersion] = useState(saved ? String(saved.binding_version) : '')
   const [busy, setBusy] = useState(false)
@@ -49,24 +51,25 @@ export function QuestionQualitySettings({ field, editable, update }: {
     }
   }
 
-  return <details className="question-quality-settings" open={saved || field.answer_validity_days ? true : undefined}>
-    <summary>Expiry and source validation</summary>
-    <label>Validity after submission (days)
-      <input type="number" min="1" max="3650" step="1" disabled={!editable}
+  return <div className="question-quality-settings">
+    <label>Answer expires after (days)
+      <input type="number" min="1" max="3650" step="1" disabled={!editable} aria-describedby={expiryHelp}
         value={field.answer_validity_days ?? ''} placeholder="No expiry"
         onChange={event => update({ answer_validity_days: event.target.value ? Number(event.target.value) : undefined })}/>
     </label>
-    <p>The validity period covers this answer and any files attached to it.</p>
-    {saved && <p>Source binding {saved.binding_id} · Revision {saved.binding_version} · Key {saved.value_field}</p>}
-    {supportsLookup && editable && <>
-      <p>Use an approved Source Registry lookup to validate answers on Program assessments.</p>
-      <label>Source binding ID<input value={bindingId} onChange={event => setBindingId(event.target.value)} maxLength={128}/></label>
-      <label>Source binding revision<input type="number" min="1" step="1" value={version} onChange={event => setVersion(event.target.value)}/></label>
-      <button className="button" type="button" disabled={busy || !bindingId.trim() || !Number.isSafeInteger(Number(version)) || Number(version) < 1}
-        onClick={() => void bindSource()}>Use approved binding</button>
-    </>}
-    {!supportsLookup && <p>Source lookup requires a single text, number, date or choice answer.</p>}
-    {editable && saved && <button className="button" type="button" onClick={() => { update({ validation_binding: undefined }); setMessage('') }}>Remove source binding</button>}
-    {message && <p role="status">{message}</p>}
-  </details>
+    <p id={expiryHelp}>Leave blank for no expiry. Enter 90, for example, to make the answer and its attachments valid for 90 days after submission.</p>
+    {showSourceVerification && ((supportsLookup && editable) || saved) && <details className="question-source-settings">
+      <summary>Verify answers against a data source <span>{saved ? 'Configured' : 'Optional'}</span></summary>
+      {saved && <p>Source binding {saved.binding_id} · Revision {saved.binding_version} · Key {saved.value_field}</p>}
+      {supportsLookup && editable && <>
+        <p>Use an approved source from the Source Registry to check answers on Program assessments. The registry provides the ID and revision.</p>
+        <label>Source binding ID<input value={bindingId} onChange={event => setBindingId(event.target.value)} maxLength={128}/></label>
+        <label>Source binding revision<input type="number" min="1" step="1" value={version} onChange={event => setVersion(event.target.value)}/></label>
+        <button className="button" type="button" disabled={busy || !bindingId.trim() || !Number.isSafeInteger(Number(version)) || Number(version) < 1}
+          onClick={() => void bindSource()}>Use approved source</button>
+      </>}
+      {editable && saved && <button className="button" type="button" onClick={() => { update({ validation_binding: undefined }); setMessage('') }}>Remove source</button>}
+      {message && <p role="status">{message}</p>}
+    </details>}
+  </div>
 }
