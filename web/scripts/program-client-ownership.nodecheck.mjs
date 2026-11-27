@@ -16,6 +16,7 @@ const operations = {
   stopAssessmentSchedule: ['/assessment-schedules/{schedule_id}/stop', 'programs/AssessmentSchedules.tsx', ['/assessment-schedules', "action: 'stop'", 'can_stop']],
   createAdoptedAssessment: ['/assessments', 'programs/AdoptedAssessmentDialog.tsx', ['/assessments', 'command<RequestRecord>', 'option?.ready']],
   reviewProgramAssessment: ['/assessment-reviews/{request_id}', 'programs/AssessmentReview.tsx', ['/assessment-reviews/', 'command', 'expected_version']],
+  recordRequirementConclusion: ['/requirement-conclusions/{requirement_id}', 'programs/OverviewPanel.tsx', ['/requirement-conclusions/', 'command<RequirementConclusion>', 'requirement_version', 'review_id', 'can_record']],
 }
 
 test('every V2-owned Program operation retains its frontend action and permission/version context', () => {

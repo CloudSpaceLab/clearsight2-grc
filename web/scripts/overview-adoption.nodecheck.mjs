@@ -2,6 +2,24 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {recentAssessments,reviewDistribution,areaReviews,validOverviewWorkspace} from '../src/features/programs/overviewModel.ts'
 import {settingsCommand} from '../src/features/programs/programSettingsModel.ts'
+import {programRequirementPosture} from '../src/features/programs/requirementConclusion.ts'
+
+test('posture counts current decisions, separates refresh and never assessed, and excludes out-of-scope requirements', () => {
+  const source = (requirement_id, conclusion, { in_posture_scope = true, has_prior_conclusion = !!conclusion } = {}) => ({
+    requirement_id, in_posture_scope, has_prior_conclusion, saved: conclusion ? { conclusion } : undefined,
+  })
+  assert.deepEqual(programRequirementPosture([
+    source('satisfied', 'SATISFIED'),
+    source('partial', 'PARTIALLY_SATISFIED'),
+    source('unsatisfied', 'NOT_SATISFIED'),
+    source('stale', undefined, { has_prior_conclusion: true }),
+    source('new'),
+    source('excluded', 'SATISFIED', { in_posture_scope: false }),
+  ]), { applicable: 5, evaluated: 3, satisfied: 1, partial: 1, unsatisfied: 1, refresh: 1, unassessed: 1 })
+  assert.equal(programRequirementPosture(undefined), undefined)
+  assert.equal(programRequirementPosture([{ requirement_id: 'older-server' }]), undefined)
+  assert.equal(programRequirementPosture([source('duplicate'), source('duplicate')]), undefined)
+})
 
 test('period filters recent activity, excludes standalone documents and preserves Program scope',()=>{
  const now=Date.parse('2026-11-18T12:00:00Z')

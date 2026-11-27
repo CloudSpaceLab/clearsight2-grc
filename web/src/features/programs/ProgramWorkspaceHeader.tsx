@@ -3,7 +3,7 @@ import type { IconKey } from '../../shared/Icons'
 import type { ProgramRecord } from './programRecord'
 import type { useOverviewData } from './useOverviewData'
 import { isSupportingDocumentRequest } from './v1Client'
-import { useProgramOverview } from './programOverview'
+import { programRequirementPosture } from './requirementConclusion'
 
 type Props = {
   record: ProgramRecord | null
@@ -25,14 +25,16 @@ type Props = {
 
 export function ProgramWorkspaceHeader({ record, data, programMessage, organization, actor, canAssign,
   onHome, onBack, onAssessment, onHistory, onAssign, onCopilot, copilotOpen, onMention, copilotPanel }: Props) {
-  const overview = useProgramOverview(record?.id ?? null, record?.source_revision ?? null, !!record)
-  const coverage = overview.status === 'ready' ? overview.overview.assessment_coverage : null
+  const posture = data.postureAvailable ? programRequirementPosture(data.conclusions) : undefined
   const measures: { label: string; note: string; icon: IconKey; value?: number; total?: number }[] = [
-    { label: 'Satisfied', note: 'Applicable requirements', icon: 'shield' },
+    { label: 'Satisfied', note: 'Applicable requirements · no completion proxy', icon: 'shield',
+      value: posture?.satisfied, total: posture?.applicable },
     { label: 'Assessment coverage', note: 'Current accepted evaluations', icon: 'form',
-      value: coverage?.assessed, total: coverage?.eligible },
-    { label: 'Needs remediation', note: 'Partial or unsatisfied requirements', icon: 'risk' },
-    { label: 'Not current / unassessed', note: 'Needs refresh or an assessment', icon: 'clock' },
+      value: posture?.evaluated, total: posture?.applicable },
+    { label: 'Needs remediation', icon: 'risk', value: posture && posture.partial + posture.unsatisfied,
+      note: posture ? `${posture.partial} partial · ${posture.unsatisfied} not satisfied` : 'Partial or unsatisfied requirements' },
+    { label: 'Not current / unassessed', icon: 'clock', value: posture && posture.refresh + posture.unassessed,
+      note: posture ? `${posture.refresh} need refresh · ${posture.unassessed} not assessed` : 'Needs refresh or an assessment' },
   ]
   const adoption = data.aggregate?.framework_adoptions
   const frameworks = [...new Set((adoption ?? []).map(item =>

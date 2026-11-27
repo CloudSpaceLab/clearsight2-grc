@@ -3,6 +3,36 @@
    clearsight-unified-design-system-v1/clearsight-design-system/clearsight-design-system-spec.md */
 :root{--text-primary:#132547}
 .app[data-theme=dark]{--text-primary:#e9f1fb}
+.app {
+  --conclusion-success-text: #137664;
+  --conclusion-success-bg: #e8f5ef;
+  --conclusion-warning-text: #8b590f;
+  --conclusion-warning-bg: #fff4df;
+  --conclusion-danger-text: #b6304b;
+  --conclusion-danger-bg: #fff0f3;
+}
+.app[data-theme=dark] {
+  --conclusion-success-text: #8bd8bd;
+  --conclusion-success-bg: #193d36;
+  --conclusion-warning-text: #f3cf8c;
+  --conclusion-warning-bg: #433726;
+  --conclusion-danger-text: #ffa9bc;
+  --conclusion-danger-bg: #472837;
+}
+.app .pill.program-conclusion-badge[data-tone="success"] {
+  color: var(--conclusion-success-text);
+  background: var(--conclusion-success-bg);
+}
+.app .pill.program-conclusion-badge[data-tone="warning"] {
+  color: var(--conclusion-warning-text);
+  background: var(--conclusion-warning-bg);
+}
+.app .pill.program-conclusion-badge[data-tone="danger"] {
+  color: var(--conclusion-danger-text);
+  background: var(--conclusion-danger-bg);
+}
+.app .pill.program-conclusion-badge[data-tone] { border-color: transparent; }
+.app .pill.program-conclusion-badge::before { display: none; }
 .theme-toggle{min-width:44px;min-height:44px}.theme-toggle:after{display:none}
 html[data-theme=dark]{color-scheme:dark;background:#091627}
 .app[data-theme=dark]{--surface:#111f31;--soft:#16293e;--stroke:#29415c;--muted:#a3b4ca;--blue:#6bb8f8;--navy:#e9f1fb;--shadow:none;background:#091627;color:#e9f1fb}

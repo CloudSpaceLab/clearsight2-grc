@@ -15,7 +15,8 @@ import { ProgramResponseHistory } from './ProgramResponseHistory'
 import { AdoptedAssessmentDialog } from './AdoptedAssessmentDialog'
 import { ProgramLinkedDocuments } from './ProgramLinkedDocuments'
 import { requirementEvidenceLabels } from './overviewModel'
-import { AssessmentSchedules } from './AssessmentSchedules'
+import { RequirementConclusionBadge } from './RequirementConclusionBadge'
+import { ProgramMonitoring } from './ProgramMonitoring'
 import { RecordDialog } from './RecordDialog'
 import './programWorkspaceV215.css'
 import { useEffect, useRef, useState } from 'react'
@@ -103,6 +104,7 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
   const copilotIssue = issues.result.status === 'ready' ? issues.result.page.items[0] : undefined
   const evidenceByRequirement = new Map(overviewData.workspace?.requirement_reviews?.map(review =>
     [review.id, requirementEvidenceLabels[review.outcome]]))
+  const conclusionsByRequirement = new Map(overviewData.conclusions?.map(source => [source.requirement_id, source]))
   const requirementContent = record ? <><section className="surface program-section-message" aria-label="Approved requirement references">
             {connected&&context&&<CreateRequirement context={context} programId={record.id} onCreated={()=>{setRequirementRefresh(n=>n+1);retry();requirements.retry()}}/>}{connected&&context&&<RequirementReviewPanel context={context} programId={record.id} refreshKey={requirementRefresh} onChanged={()=>{retry();requirements.retry()}}/>}
             {requirements.state.status==='loading' ? <p role="status">Loading approved requirements…</p>
@@ -116,7 +118,8 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
                     <th scope="row" role="rowheader"><strong>{item.title}</strong><small>{item.code} · Revision {item.version}</small></th>
                     <td role="cell" data-label="Applicability">Unavailable</td>
                     <td role="cell" data-label="Respondents">Unavailable</td>
-                    <td role="cell" data-label="Evaluation">{evidenceByRequirement.get(item.id) || 'Unavailable'}</td>
+                    <td role="cell" data-label="Evaluation"><RequirementConclusionBadge source={conclusionsByRequirement.get(item.id)}/>
+                      {evidenceByRequirement.get(item.id) && <small>{evidenceByRequirement.get(item.id)}</small>}</td>
                     <td role="cell" className="program-v215-row-action"><button className="button" type="button"
                       aria-label={`Inspect approved requirement ${item.title}`} onClick={()=>setInspectedRequirement(item)}>Inspect</button></td>
                   </tr>)}</tbody>
@@ -266,7 +269,7 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
           {section==='Assessment' && assignmentNotice && <p className="program-context-empty" role="status">{assignmentNotice}</p>}
           {section==='Issues' && !connected && <div className="program-register-tools"><label className="program-field">Search issues<input type="search" placeholder="Reference, title or owner" disabled title="Issue search is not supported by the current service"/></label><label className="program-field">Status<select disabled title="Current service returns visible open issues"><option>Visible open issues</option></select></label></div>}
           {section === 'Requirements' ? requirementContent
-          : section === 'Monitoring' ? <section className="surface program-v215-monitoring">{context && record && <AssessmentSchedules context={context} programId={record.id}/>}</section>
+          : section === 'Monitoring' ? <ProgramMonitoring context={context} programId={record?.id} aggregate={overviewData.aggregate} loading={overviewData.loading}/>
           : connected && record ? <ConnectedProgramWorkflows key={JSON.stringify([programId, context?.legal_entity.id, context?.actor.id])} days={period} onOpenActivityTarget={openOverviewTarget} target={target} onTargetHandled={()=>setTarget(null)} programId={programId} section={section} action={workflowAction} activityExportRef={activityExportRef} onActionDone={()=>setWorkflowAction(null)} onCreated={()=>{retry();overviewData.retry()}} onDocumentsChanged={()=>setDocumentRefresh(value=>value+1)} onOpenAssessment={id=>id?openOverviewTarget({section:'Assessment',requestId:id}):setSection('Assessment')} onOpenDocuments={()=>openOverviewTarget({section:'Documents'})}/> : section==='Assessment' ? <ProgramAssessmentPanel/> : section==='Documents' ? <section className="surface program-document-register"><div className="surface-heading"><div><h2>Document register</h2><p>Submission, review and compliance conclusions are separate.</p></div></div><div className="program-register-tools program-register-inset"><label className="program-field">Search documents<input type="search" placeholder="Name or linked assessment" disabled/></label><label className="program-field">Review status<select disabled><option>All statuses</option><option>Submitted</option><option>Reviewed</option></select></label></div><p className="program-context-empty" role="status">Document uploads, downloads and reviews are not connected.</p>{record && <details className="program-contract-reference"><summary>Evidence collection contracts</summary><ProgramInventoryPanel kind="evidence-contracts" programId={record.id} revision={record.source_revision} onRefreshProgram={retry}/></details>}</section>
           : section==='Activity' ? <section className="surface program-activity-register"><div className="surface-heading"><div><h2>Program event history</h2><p>Newest first · UTC timestamps · actor shown when available</p></div></div><div className="program-register-tools program-register-inset"><label className="program-field">Search history<input type="search" placeholder="Actor, record reference or event" disabled/></label><label className="program-field">Event type<select disabled><option>All events</option></select></label></div><p className="program-context-empty" role="status">Program change history is not connected.</p></section>
           :section==='Issues' && record ?
