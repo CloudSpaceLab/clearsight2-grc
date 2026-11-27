@@ -1,6 +1,6 @@
 import { useV1Session } from './V1Session'
 import { ConnectedProgramWorkflows } from './ConnectedProgramWorkflows'
-import { CreateProgramDialog } from './CreateProgramDialog'
+import { ProgramCatalogue } from './ProgramCatalogue'
 import { CreateRequirement } from './CreateRequirement'
 import { RequirementReviewPanel } from './RequirementReviewPanel'
 import { ProgramActivation } from './ProgramActivation'
@@ -12,7 +12,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useWorkspaceTabs } from '../../shared/useWorkspaceTabs'
 import { Icon } from '../../shared/Icons'
 import { useProgramRecord } from './programRecord'
-import { useProgramDirectory } from './programDirectory'
 import { useApprovedRequirements } from './approvedRequirements'
 import { ProgramInventoryPanel } from './ProgramInventoryPanel'
 import { useProgramIssues } from './programIssues'
@@ -23,16 +22,11 @@ const sections = ['Overview','Issues','Assessment','Documents','Activity'] as co
 type Section = typeof sections[number]
 const sectionId = (section: Section) => section.toLowerCase()
 
-export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBackPrograms}:{openFrameworks:()=>void;programId:string|null;onSelectProgram:(id:string)=>void;onBackPrograms:()=>void}){
+export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBackPrograms,organizationScopeId}:{openFrameworks:()=>void;programId:string|null;onSelectProgram:(id:string)=>void;onBackPrograms:()=>void;organizationScopeId:string}){
   const {context}=useV1Session()
   const connected=import.meta.env.VITE_PROGRAM_BACKEND==='v1' && !!context
   const activityExportRef=useRef<(()=>void)|null>(null)
-  const [creatingProgram,setCreatingProgram]=useState(false)
   const [workflowAction,setWorkflowAction]=useState<'assessment'|'issue'|'document'|null>(null)
-  const [searchInput,setSearchInput]=useState('')
-  const [search,setSearch]=useState('')
-  const [lifecycle,setLifecycle]=useState('')
-  const directory = useProgramDirectory(programId === null,search,lifecycle)
   const [program, retry] = useProgramRecord(programId)
   const record = program.status === 'ready' ? program.record : null
   const programMessage = program.status === 'loading' ? 'Loading Program…'
@@ -119,56 +113,7 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
           <ProgramInventoryPanel kind="controls" programId={record.id}
             revision={record.source_revision} onRefreshProgram={retry}/>
           </> : <p className="program-context-empty">Select an authorized Program to view approved requirements.</p>
-  if (!programId) return <>
-    <nav className="crumbs" aria-label="Breadcrumb"><span>Programs</span></nav>
-    <header className="program-directory-heading"><div className="eyebrow">PROGRAMS</div><h1>Programs</h1><p>Select a Program to review its workspace.</p></header>
-    <section className="surface program-directory" aria-label="Available Programs">
-      <div className="section-title-row">
-        <div><h2>Available Programs</h2><p>Only Programs available to your organization and access scope are listed.</p></div>
-        {connected && <button type="button" className="button primary" onClick={()=>setCreatingProgram(true)}>New Program</button>}
-        {directory.page.status === 'unavailable' &&
-          <button type="button" className="text-link" onClick={directory.retry}>Retry</button>}
-      </div>
-      <form className="program-directory-filters" role="search" onSubmit={event=>{
-        event.preventDefault()
-        setSearch(searchInput.trim())
-      }}>
-        <label htmlFor="program-search">Search Programs</label>
-        <input id="program-search" type="search" maxLength={80}
-          value={searchInput} onChange={event=>setSearchInput(event.target.value)}
-          placeholder="Code or name"/>
-        <button className="button" type="submit">Find</button>
-        <label htmlFor="program-status">Status</label>
-        <select id="program-status" value={lifecycle}
-          onChange={event=>setLifecycle(event.target.value)}>
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="DRAFT">Draft</option>
-          <option value="PAUSED">Paused</option>
-          <option value="RETIRED">Retired</option>
-        </select>
-        <button className="text-link" type="button" onClick={()=>{setSearchInput('');setSearch('');setLifecycle('')}}>Clear filters</button>
-      </form>
-      {directory.page.status === 'loading' ? <p role="status" className="program-directory-message">Loading Programs…</p>
-        : directory.page.status === 'unauthenticated' ? <p role="status" className="program-directory-message">Sign in to view Programs.</p>
-        : directory.page.status === 'forbidden' ? <p role="status" className="program-directory-message">Access denied.</p>
-        : directory.page.status === 'unavailable' ? <p role="alert" className="program-directory-message">Program list unavailable.</p>
-        : directory.page.items.length === 0 ? <p role="status" className="program-directory-message">No Programs in your permitted scope.</p>
-        : <div role="list" className="program-directory-list">
-          {directory.page.items.map(item => <div role="listitem" key={item.id}>
-            <button className="program-directory-entry" type="button" onClick={() => onSelectProgram(item.id)}>
-              <span><strong>{item.name}</strong><small>{item.code} · {item.status.toLowerCase()} · Updated {new Date(item.updated_at).toLocaleDateString()}</small></span>
-              <span className="program-directory-open">Open <Icon name="next"/></span>
-            </button>
-          </div>)}
-        </div>}
-      {directory.page.status === 'ready' && (directory.hasPrevious || directory.page.nextCursor) && <nav className="program-directory-pagination" aria-label="Program pages">
-        <button type="button" className="button" onClick={directory.previous} disabled={!directory.hasPrevious}>Previous</button>
-        <button type="button" className="button" onClick={directory.next} disabled={!directory.page.nextCursor}>Next</button>
-      </nav>}
-    </section>
-    {creatingProgram&&context&&<CreateProgramDialog context={context} onClose={()=>setCreatingProgram(false)} onCreated={id=>{setCreatingProgram(false);directory.retry();onSelectProgram(id)}}/>}
-  </>
+  if (!programId) return <ProgramCatalogue context={connected ? context : null} openFrameworks={openFrameworks} onSelectProgram={onSelectProgram} organizationScopeId={organizationScopeId}/>
   return <>
     <nav className="crumbs" aria-label="Breadcrumb"><button type="button" className="text-link" onClick={onBackPrograms}>Programs</button>
       <Icon name="next"/><span>{record?.name || 'Workspace'}</span></nav>

@@ -16,6 +16,32 @@ export function adaptProgram(aggregate: unknown) {
     owning_function:p.owning_function, jurisdiction:p.jurisdiction,
     source_revision:`v1:${p.version}:${p.updated_at}`, updated_at:p.updated_at }
 }
+
+function catalogueEntry(aggregate: ObjectRecord) {
+  const program = adaptProgram(aggregate)
+  const source = object(aggregate.program)
+  const adoptions = Array.isArray(aggregate.framework_adoptions)
+    ? list(aggregate.framework_adoptions).filter(adoption => adoption.program_id === program.id)
+    : []
+  const frameworks = [...new Set(adoptions.filter(adoption => adoption.status === 'ACTIVE').flatMap(adoption => {
+    const code = typeof adoption.framework_code === 'string' && adoption.framework_code.trim()
+      || typeof adoption.template_code === 'string' && adoption.template_code.trim()
+    if (!code) return []
+    const edition = typeof adoption.edition_code === 'string' && adoption.edition_code.trim()
+    return [edition ? `${code} · ${edition}` : code]
+  }))]
+  const pendingFrameworks = [...new Set(adoptions.filter(adoption => adoption.status === 'PENDING').flatMap(adoption => {
+    const configuration = adoption.configuration as { requirements?: { form_name?: unknown }[] } | undefined
+    const formName = configuration?.requirements?.[0]?.form_name
+    if (typeof formName === 'string' && formName.endsWith(' starter assessment')) return [formName.replace(/ starter assessment$/, '')]
+    return typeof adoption.framework_code === 'string' && adoption.framework_code.trim() ? [adoption.framework_code] : []
+  }))]
+  return {
+    ...program, frameworks, ...(pendingFrameworks.length ? { pending_frameworks: pendingFrameworks } : {}),
+    ownerPrincipalId: typeof source.owner_principal_id === 'string' ? source.owner_principal_id : '',
+    draftAdoptions: adoptions.filter(adoption => adoption.status === 'DRAFT').length,
+  }
+}
 export function pageSlice<T>(items: T[], cursor: string, limit = 25) {
   const offset = cursor ? Number(cursor) : 0
   if (!Number.isSafeInteger(offset) || offset < 0) throw Error('Invalid cursor')
@@ -35,11 +61,33 @@ export async function v1ProgramRead(path: string, init: RequestInit = {}, transp
     if (!match) throw Error('Unsupported Program read')
     const [,id,kind] = match
     if (!id) {
+      const actor = context.actor && typeof context.actor === 'object' ? object(context.actor) : undefined
+      const organizationScope = url.searchParams.get('organization_scope_id')
+      if (organizationScope) {
+        const result = object(await read(scope('/api/v1/program-summaries?' + url.searchParams.toString())))
+        if (result.organization_scope_id !== organizationScope) throw Error('Cross-scope Program page')
+        return Response.json({
+          items: list(result.items === null ? [] : result.items).map(item => ({
+            ...adaptProgram(item),
+            owner_name: object(item.program).owner_principal_id === actor?.id && typeof actor?.name === 'string' ? actor.name : undefined,
+          })),
+          next_cursor: result.next_cursor,
+        })
+      }
       const result = object(await read(scope('/api/v1/programs?limit=100')))
-      const items = list(result.items).map(adaptProgram).filter(p =>
+      const catalogue = list(result.items).map(catalogueEntry)
+      const rows = catalogue.map(({ ownerPrincipalId, draftAdoptions, ...item }) => ({
+        ...item,
+        owner_name: ownerPrincipalId && ownerPrincipalId === actor?.id && typeof actor.name === 'string' ? actor.name : undefined,
+      }))
+      const query = (url.searchParams.get('q') || '').toLowerCase()
+      const items = rows.filter(p =>
         (!url.searchParams.get('status') || p.status===url.searchParams.get('status')) &&
-        `${p.code} ${p.name}`.toLowerCase().includes((url.searchParams.get('q')||'').toLowerCase()))
-      return Response.json(pageSlice(items,url.searchParams.get('cursor')||''))
+        [p.code, p.name, ...p.frameworks, ...(p.pending_frameworks ?? []), p.owner_name].join(' ').toLowerCase().includes(query))
+      return Response.json({ ...pageSlice(items,url.searchParams.get('cursor')||''),
+        catalogue: { programs: catalogue.length, matches: items.length,
+          draftAdoptions: catalogue.reduce((count, item) => count + item.draftAdoptions, 0) },
+      })
     }
     const aggregate = object(await read(scope(`/api/v1/programs/${encodeURIComponent(id)}`))), program = adaptProgram(aggregate)
     if (program.id !== id) throw Error('Cross-Program record')

@@ -18,21 +18,21 @@ export type LossSnapshot = {scope_id:string;scope_kind:string;period_start:strin
 export type Intervention = {target_type:string;target_id:string;title:string;category:string;state:string;priority:number;owner_id?:string;due_at?:string;reason:string;next_action:string}
 export type OversightSnapshot = {generated_at:string;freshness:string;coverage:{population:number;excluded:number;unknown:number};interventions:Intervention[];pressure:{category:string;critical:number;high:number;other:number;overdue:number}[]}
 const natural=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0
-export function validMetricSnapshot(value:unknown,entity:string):value is MetricSnapshot {
+export function validMetricSnapshot(value:unknown,scopeId:string,scopeKind='LEGAL_ENTITY'):value is MetricSnapshot {
  if(!value||typeof value!=='object')return false
  const p=value as MetricSnapshot
- return p.scope_kind==='LEGAL_ENTITY'&&p.scope_id===entity&&Array.isArray(p.items)&&p.items.length<=100&&p.items.every(m=>typeof m.id==='string'&&typeof m.label==='string'&&natural(m.value)&&m.unit==='COUNT'&&typeof m.freshness==='string'&&typeof m.completeness==='string'&&natural(m.population)&&natural(m.excluded)&&natural(m.unknown)&&Number.isFinite(Date.parse(m.generated_at)))
+ return p.scope_kind===scopeKind&&p.scope_id===scopeId&&Array.isArray(p.items)&&p.items.length<=100&&p.items.every(m=>typeof m.id==='string'&&typeof m.label==='string'&&natural(m.value)&&m.unit==='COUNT'&&typeof m.freshness==='string'&&typeof m.completeness==='string'&&natural(m.population)&&natural(m.excluded)&&natural(m.unknown)&&Number.isFinite(Date.parse(m.generated_at)))
 }
 export function validOversightSnapshot(value:unknown):value is OversightSnapshot {
  if(!value||typeof value!=='object')return false
  const p=value as OversightSnapshot
  return Number.isFinite(Date.parse(p.generated_at))&&typeof p.freshness==='string'&&!!p.coverage&&natural(p.coverage.population)&&natural(p.coverage.excluded)&&natural(p.coverage.unknown)&&Array.isArray(p.interventions)&&p.interventions.length<=500&&p.interventions.every(i=>typeof i.target_id==='string'&&typeof i.title==='string'&&typeof i.reason==='string'&&typeof i.next_action==='string')&&Array.isArray(p.pressure)&&p.pressure.length<=100&&p.pressure.every(i=>typeof i.category==='string'&&natural(i.critical)&&natural(i.high)&&natural(i.other)&&natural(i.overdue))
 }
-export function validLossSnapshot(value:unknown,entity:string):value is LossSnapshot {
+export function validLossSnapshot(value:unknown,scopeId:string,scopeKind='LEGAL_ENTITY'):value is LossSnapshot {
  if(!value||typeof value!=='object')return false
  const p=value as LossSnapshot
  const validCurrency=(c:LossCurrency)=>typeof c.currency==='string'&&/^[A-Z]{3}$/.test(c.currency)&&[c.gross,c.recovery,c.net].every(m=>!!m&&m.currency===c.currency&&typeof m.minor_units==='string'&&/^-?\d+$/.test(m.minor_units))
- return p.scope_kind==='LEGAL_ENTITY'&&p.scope_id===entity&&Number.isFinite(Date.parse(p.period_start))&&Number.isFinite(Date.parse(p.period_end))&&natural(p.event_count)&&typeof p.mixed_currencies==='boolean'&&Array.isArray(p.currencies)&&p.currencies.length<=100&&p.currencies.every(validCurrency)&&Array.isArray(p.flow_points)&&p.flow_points.length<=370&&p.flow_points.every(point=>Number.isFinite(Date.parse(point.start))&&Number.isFinite(Date.parse(point.end))&&Array.isArray(point.currencies)&&point.currencies.length<=100&&point.currencies.every(validCurrency))
+ return p.scope_kind===scopeKind&&p.scope_id===scopeId&&Number.isFinite(Date.parse(p.period_start))&&Number.isFinite(Date.parse(p.period_end))&&natural(p.event_count)&&typeof p.mixed_currencies==='boolean'&&Array.isArray(p.currencies)&&p.currencies.length<=100&&p.currencies.every(validCurrency)&&Array.isArray(p.flow_points)&&p.flow_points.length<=370&&p.flow_points.every(point=>Number.isFinite(Date.parse(point.start))&&Number.isFinite(Date.parse(point.end))&&Array.isArray(point.currencies)&&point.currencies.length<=100&&point.currencies.every(validCurrency))
 }
 export function validRiskBreakdown(value:unknown,source:string,revision:string,expected:number):value is RiskBreakdown {
  if(!value||typeof value!=='object')return false

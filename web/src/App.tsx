@@ -8,6 +8,7 @@ import { HomeWorkspace } from './features/home/HomeWorkspace'
 import { ProgramWorkspace } from './features/programs/ProgramWorkspace'
 import { readProgramId } from './features/programs/programRecord'
 import { AssessmentWorkspace } from './features/assessments/AssessmentWorkspace'
+import { scopeLevel } from './shared/organizationScope'
 
 function routeFromLocation(): { screen: Screen; programId: string | null } {
   const params = new URLSearchParams(window.location.search)
@@ -24,6 +25,19 @@ function AppContent() {
   const [route, setRoute] = useState(routeFromLocation)
   const [formDirty, setFormDirty] = useState(false)
   const [frameworkVisit, setFrameworkVisit] = useState(0)
+  const [scope, setScope] = useState({ key: '', id: '' })
+  const scopeKey = context ? JSON.stringify([context.tenant.id, context.legal_entity.id, context.actor.id]) : ''
+  const hierarchy = context?.scope_hierarchy
+  const scopeNodes = hierarchy && hierarchy.current?.id === context?.legal_entity.id ? hierarchy.organization_scopes ?? [] : []
+  const selectedScope = scope.key === scopeKey ? scopeNodes.find(node => node.id === scope.id && node.filterable && scopeLevel(node)) : undefined
+  const scopeId = selectedScope?.id ?? ''
+  const scopedSurface = route.screen === 'home' ? 'Home risk and loss metrics'
+    : route.screen === 'programs' && !route.programId ? 'the Programs catalogue' : ''
+  const scopeNote = !context ? 'Sign in to load authorized organization areas.'
+    : !scopeNodes.some(node => node.filterable && scopeLevel(node)) ? 'There are no selectable organization areas for this account.'
+    : scopedSurface ? `Organization scope applies to ${scopedSurface}.`
+    : 'Organization scope applies to the Programs catalogue and Home risk and loss metrics.'
+  const scopeDescription = hierarchy?.organization_scopes_truncated ? `${scopeNote} The directory returned a partial list of areas.` : scopeNote
   useEffect(() => {
     const sync = () => setRoute(routeFromLocation())
     window.addEventListener('popstate', sync)
@@ -36,6 +50,7 @@ function AppContent() {
     if (screen === 'frameworks') setFrameworkVisit(visit => visit + 1)
     const location = new URL(window.location.href)
     location.searchParams.set('screen', screen)
+    if (screen !== 'programs') location.searchParams.delete('program_search')
     for(const key of ['form','version','group','tab','request','issue','queue','schedules'])location.searchParams.delete(key)
     if (screen === 'programs' && programId) location.searchParams.set('program', programId)
     else location.searchParams.delete('program')
@@ -43,10 +58,11 @@ function AppContent() {
     setRoute({ screen, programId: screen === 'programs' ? programId ?? null : null })
   }
 
-  return <DesignShell sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}>
-    {route.screen === 'home' ? <HomeWorkspace onNavigate={screen => navigate(screen)} />
+  return <DesignShell sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
+    scopeNodes={scopeNodes} scopeId={scopeId} scopeNote={scopeDescription} onScopeChange={id=>setScope({ key: scopeKey, id })}>
+    {route.screen === 'home' ? <HomeWorkspace onNavigate={screen => navigate(screen)} organizationScope={selectedScope} />
       : route.screen === 'programs'
-        ? <ProgramWorkspace key={`${context?.actor.id || 'signed-out'}:${route.programId}`} programId={route.programId}
+        ? <ProgramWorkspace key={`${context?.actor.id || 'signed-out'}:${route.programId}`} programId={route.programId} organizationScopeId={scopeId}
             onSelectProgram={id => navigate('programs', id)}
             onBackPrograms={() => navigate('programs')}
             openFrameworks={() => navigate('frameworks')} />

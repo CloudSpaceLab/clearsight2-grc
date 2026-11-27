@@ -11,6 +11,7 @@ import type { LossSnapshot, MetricSnapshot, OversightSnapshot, RiskBreakdown, Ve
 import { Icon } from '../../shared/Icons'
 import { useWorkspaceTabs } from '../../shared/useWorkspaceTabs'
 import type { Screen } from '../../shared/DesignShell'
+import type { OrganizationScopeNode } from '../../shared/organizationScope'
 import './home.css'
 
 const views = ['Oversight', 'Attention', 'My work'] as const
@@ -21,26 +22,38 @@ const measures = [
   {label:'Net operational loss', icon:'chart', basis:'Recorded losses less recoveries'},
 ] as const
 
-export function HomeWorkspace({onNavigate}:{onNavigate:(screen:Screen)=>void}) {
+export function HomeWorkspace({onNavigate,organizationScope}:{onNavigate:(screen:Screen)=>void;organizationScope?:OrganizationScopeNode}) {
   const [view,setView]=useState<typeof views[number]>('Oversight')
   const [lossDays,setLossDays]=useState(90)
   const {context}=useV1Session()
   const scopeKey=context?[context.actor.id,context.tenant.id,context.legal_entity.id].join(':'):''
+  const organizationScopeId = organizationScope?.id ?? ''
+  const oversightKey = JSON.stringify([scopeKey, organizationScopeId])
   const [oversight,setOversight]=useState<{key:string;days:number;domain:MetricSnapshot|null;home:MetricSnapshot|null;snapshot:OversightSnapshot|null;loss:LossSnapshot|null;risk:RiskBreakdown|null}|null>(null)
-  useEffect(()=>{if(!context||import.meta.env.VITE_PROGRAM_BACKEND!=='v1')return;let active=true;const key=scopeKey;const entity=context.legal_entity.id
-    void Promise.allSettled([v1<unknown>('/api/v1/metrics/domain'),v1<unknown>('/api/v1/metrics/home'),v1<unknown>('/api/v1/oversight')]).then(async ([domain,home,snapshot])=>{
+  useEffect(()=>{if(!context||import.meta.env.VITE_PROGRAM_BACKEND!=='v1')return
+    const controller = new AbortController()
+    const {signal} = controller
+    const key=oversightKey
+    const entity=context.legal_entity.id
+    const metricScope = organizationScopeId || entity
+    const scopeKind = organizationScopeId ? 'ORGANIZATION_SCOPE' : 'LEGAL_ENTITY'
+    const metricPath = (path:string, params=new URLSearchParams()) => {
+      if (organizationScopeId) params.set('organization_scope_id', organizationScopeId)
+      return params.size ? `${path}?${params}` : path
+    }
+    void Promise.allSettled([v1<unknown>(metricPath('/api/v1/metrics/domain'),{signal}),v1<unknown>('/api/v1/metrics/home',{signal}),v1<unknown>('/api/v1/oversight',{signal})]).then(async ([domain,home,snapshot])=>{
       const homeData=home.status==='fulfilled'&&validMetricSnapshot(home.value,entity)?home.value:null
-      const domainData=domain.status==='fulfilled'&&validMetricSnapshot(domain.value,entity)?domain.value:null
+      const domainData=domain.status==='fulfilled'&&validMetricSnapshot(domain.value,metricScope,scopeKind)?domain.value:null
       const period=homeData?.reporting_period
       let loss:LossSnapshot|null=null
       let risk:RiskBreakdown|null=null
-      if(period&&/^\d{4}-\d{2}-\d{2}$/.test(period.end_date))try{const end=new Date(`${period.end_date}T00:00:00Z`);const start=new Date(end.getTime()-(lossDays-1)*86400000).toISOString().slice(0,10);const result=await v1<unknown>(`/api/v1/metrics/losses/period?start_date=${start}&end_date=${period.end_date}`);if(validLossSnapshot(result,entity))loss=result}catch{/* Other oversight data remains available. */}
+      if(period&&/^\d{4}-\d{2}-\d{2}$/.test(period.end_date))try{const end=new Date(`${period.end_date}T00:00:00Z`);const start=new Date(end.getTime()-(lossDays-1)*86400000).toISOString().slice(0,10);const q=new URLSearchParams({start_date:start,end_date:period.end_date});const result=await v1<unknown>(metricPath('/api/v1/metrics/losses/period',q),{signal});if(validLossSnapshot(result,metricScope,scopeKind))loss=result}catch{/* Other oversight data remains available. */}
       const riskMetric=domainData?.items.find(item=>item.id==='risks_outside_appetite')
-      if(domainData?.source_id&&domainData.definition_revision&&riskMetric)try{const q=new URLSearchParams({source_id:domainData.source_id,definition_revision:domainData.definition_revision});const result=await v1<unknown>(`/api/v1/metrics/domain/risks_outside_appetite/organization-breakdown?${q}`);if(validRiskBreakdown(result,domainData.source_id,domainData.definition_revision,riskMetric.value))risk=result}catch{/* A missing breakdown does not change the headline. */}
-      if(active)setOversight({key,days:lossDays,domain:domainData,home:homeData,snapshot:snapshot.status==='fulfilled'&&validOversightSnapshot(snapshot.value)?snapshot.value:null,loss,risk})
-    });return()=>{active=false}
-  },[context,scopeKey,lossDays])
-  const currentOversight=oversight?.key===scopeKey?oversight:null
+      if(domainData?.source_id&&domainData.definition_revision&&riskMetric)try{const q=new URLSearchParams({source_id:domainData.source_id,definition_revision:domainData.definition_revision});const result=await v1<unknown>(metricPath('/api/v1/metrics/domain/risks_outside_appetite/organization-breakdown',q),{signal});if(validRiskBreakdown(result,domainData.source_id,domainData.definition_revision,riskMetric.value))risk=result}catch{/* A missing breakdown does not change the headline. */}
+      if(!signal.aborted)setOversight({key,days:lossDays,domain:domainData,home:homeData,snapshot:snapshot.status==='fulfilled'&&validOversightSnapshot(snapshot.value)?snapshot.value:null,loss,risk})
+    });return()=>controller.abort()
+  },[context,oversightKey,organizationScopeId,lossDays])
+  const currentOversight=oversight?.key===oversightKey?oversight:null
   const riskMetric=currentOversight?.domain?.items.find(item=>item.id==='risks_outside_appetite')
   const loss=currentOversight?.days===lossDays?currentOversight.loss:null
   const [vendors,setVendors]=useState<{key:string;page:VendorPage}|null>(null)
@@ -90,7 +103,7 @@ export function HomeWorkspace({onNavigate}:{onNavigate:(screen:Screen)=>void}) {
       <div className="home-metrics">{measures.map(measure=><article className="home-card home-metric" key={measure.label}>
         <div className="home-card-heading"><h2>{measure.label}</h2><Icon name={measure.icon}/></div>
         <strong className="home-unavailable">{measure.label==='Risks outside appetite'&&riskMetric?riskMetric.value:measure.label==='Net operational loss'&&loss?(loss.event_count===0?'No ledger events':loss.currencies.length===1?formatMinorUnits(loss.currencies[0]!.net.minor_units,loss.currencies[0]!.currency):loss.currencies.length>1?'Multiple currencies':'Total unavailable'):'Unavailable'}</strong><p>{measure.basis}</p>
-        <small>{measure.label==='Risks outside appetite'&&riskMetric?`${riskMetric.freshness} · ${riskMetric.completeness} · ${riskMetric.population} in scope · ${riskMetric.excluded} excluded · ${riskMetric.unknown} unknown · As of ${new Date(riskMetric.generated_at).toLocaleString()}`:measure.label==='Net operational loss'&&loss?`${loss.event_count} events · ${loss.period_start.slice(0,10)} to ${loss.period_end.slice(0,10)} · Legal entity`:'Source / as-of unavailable'}</small>
+        <small>{measure.label==='Risks outside appetite'&&riskMetric?`${riskMetric.freshness} · ${riskMetric.completeness} · ${riskMetric.population} in scope · ${riskMetric.excluded} excluded · ${riskMetric.unknown} unknown · As of ${new Date(riskMetric.generated_at).toLocaleString()}`:measure.label==='Net operational loss'&&loss?`${loss.event_count} events · ${loss.period_start.slice(0,10)} to ${loss.period_end.slice(0,10)} · ${organizationScope?.name || 'Legal entity'}`:'Source / as-of unavailable'}</small>
       </article>)}</div>
       {currentOversight?.home&&<article className="home-card home-signals"><h2>Oversight signals</h2><p>Authorized legal-entity snapshot from v1.</p><dl>{currentOversight.home.items.map(item=><div key={item.id}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl><small>{currentOversight.home.items[0]?.freshness} · {currentOversight.home.items[0]?.completeness} · {currentOversight.home.items[0]?.excluded} excluded · As of {currentOversight.home.items[0]&&new Date(currentOversight.home.items[0].generated_at).toLocaleString()}</small></article>}
       <div className="home-domains">

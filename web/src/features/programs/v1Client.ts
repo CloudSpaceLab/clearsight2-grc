@@ -1,4 +1,6 @@
-export type V1Context = { tenant: { id: string; name: string }; legal_entity: { id: string; name: string }; actor: { id: string; name: string }; demo_mode?: boolean; mode: string }
+import type { OrganizationHierarchy } from '../../shared/organizationScope'
+
+export type V1Context = { tenant: { id: string; name: string }; legal_entity: { id: string; name: string }; actor: { id: string; name: string }; scope_hierarchy?: OrganizationHierarchy; demo_mode?: boolean; mode: string }
 export type Answer = {
   text?: string
   values?: string[]
