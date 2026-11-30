@@ -58,7 +58,8 @@ export type Artifact = { id: string; file_name: string; status: string; sha256: 
 export type DocumentRecord = { file_name: string; submission_id: string; field_id: string; artifact_id: string; response_revision_id: string; form_template_id: string; request_id?: string; scan_status?: string }
 export type Receipt = { submission_id: string; request_id: string; status: string; submitted_at: string; revision?: number }
 export type SourceValidation = { binding_id: string; binding_name?: string; binding_version: number; source_id?: string; state: string; receipt?: { observed_at: string } }
-export type AnswerProvenance = { expires_at?: string; validations?: SourceValidation[] }
+export type WorkbookCellSource = { workbook: string; sheet: string; cell: string; sha256: string; original_value: string }
+export type AnswerProvenance = { expires_at?: string; validations?: SourceValidation[]; workbook_cell?: WorkbookCellSource }
 export function answerValidityStatus(expiresAt: string | undefined, now: number) {
   if (!expiresAt) return 'No expiry configured'
   const deadline = Date.parse(expiresAt)

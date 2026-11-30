@@ -1,4 +1,4 @@
-import type { Answer, Artifact, Field, RequestRecord, Submission } from './v1Client'
+import type { Answer, Artifact, Field, RequestRecord, Submission, WorkbookCellSource } from './v1Client'
 
 export type EvidenceOutcome = 'REVIEWED' | 'FOLLOW_UP_REQUIRED'
 export type QuestionDecision = { field_id: string; outcome: EvidenceOutcome; rationale?: string; artifact_ids?: string[] }
@@ -37,7 +37,7 @@ export type AssessmentHistory = {
   next_before_review?: number
 }
 export type DraftAttachment = Pick<Artifact, 'id' | 'file_name' | 'status' | 'size_bytes'>
-export type AssessmentDraft = { answers: Record<string, Answer>; version: number; attachments?: DraftAttachment[] }
+export type AssessmentDraft = { answers: Record<string, Answer>; version: number; attachments?: DraftAttachment[]; workbook_cells?: Record<string, WorkbookCellSource> }
 
 export const isAssessmentDraft = (record: RequestRecord) => ['READY', 'IN_PROGRESS', 'OPEN', 'DRAFT'].includes(record.status)
 

@@ -30,6 +30,9 @@ export function AssessmentAnswerQuality({ field, provenance }: {
 
   const expired = answerValidityStatus(expiresAt, now) === 'Expired'
   return <>
+    {provenance?.workbook_cell && <p>
+      <strong>Excel source</strong> · {provenance.workbook_cell.workbook} · {provenance.workbook_cell.sheet} · {provenance.workbook_cell.cell}
+    </p>}
     {expiresAt && Number.isFinite(deadline) ? <p>
       <span className={`pill ${expired ? 'incomplete' : 'received'}`}>{expired ? 'Expired' : 'Current'}</span>
       {' '}{expired ? 'Expired on' : 'Expires on'}{' '}

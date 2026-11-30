@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ResponseInput, responseFieldTypes } from '../assessments/AssignedAssessment'
 import { AssessmentAnswerQuality } from './AssessmentAnswerQuality'
+import { AssessmentWorkbookImport } from './AssessmentWorkbookImport'
 import { AssessmentRequirementContext } from './AssessmentRequirementContext'
 import { AssessmentEvidence, useAssessmentFiles } from './AssessmentEvidence'
 import type { AssessmentFile } from './AssessmentEvidence'
@@ -10,7 +11,7 @@ import { AssessmentQuestionFeedback } from './AssessmentResponseHistory'
 import { answerPresent, attachmentIds, isAssessmentDraft, updateAssessmentAnswer, visibleAssessmentFields } from './assessmentResponseModel'
 import type { AssessmentDraft, AssessmentHistory, AssessmentReviewReceipt, CorrectionWindow, DraftAttachment } from './assessmentResponseModel'
 import { command, scoped, v1 } from './v1Client'
-import type { Answer, Artifact, Field, Receipt, RequestRecord, Submission, V1Context } from './v1Client'
+import type { Answer, Artifact, Field, Receipt, RequestRecord, Submission, V1Context, WorkbookCellSource } from './v1Client'
 
 const fileTypes = ['file', 'photo', 'signature', 'vendor_document']
 
@@ -111,6 +112,8 @@ function ResponseEditor({ context, record, correction, original, currentReview, 
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
+  const [workbookOpen, setWorkbookOpen] = useState(false)
+  const [workbookCells, setWorkbookCells] = useState<Record<string, WorkbookCellSource>>({})
   const path = `/api/v1/evidence/requests/${record.id}`
   const proof = correction ? { submission_id: correction.submission_id, review_id: correction.review_id } : undefined
   const query = proof ? '?' + new URLSearchParams(proof) : ''
@@ -122,7 +125,13 @@ function ResponseEditor({ context, record, correction, original, currentReview, 
     let active = true
     setError('')
     void v1<AssessmentDraft>(draftURL).then(data => {
-      if (active) { setAnswers(data.answers || {}); setUploads(data.attachments || []); setDraftVersion(data.version); setLoaded(true) }
+      if (active) {
+        setAnswers(data.answers || {})
+        setUploads(data.attachments || [])
+        setWorkbookCells(data.workbook_cells || {})
+        setDraftVersion(data.version)
+        setLoaded(true)
+      }
     }).catch(e => {
       if (active) setError(e instanceof Error ? e.message : 'The draft could not be loaded.')
     })
@@ -138,6 +147,11 @@ function ResponseEditor({ context, record, correction, original, currentReview, 
 
   function update(fieldId: string, value: Answer) {
     setAnswers(current => updateAssessmentAnswer(record, current, fieldId, value))
+    setWorkbookCells(current => {
+      const next = { ...current }
+      delete next[fieldId]
+      return next
+    })
     setDirty(true)
   }
 
@@ -181,6 +195,17 @@ function ResponseEditor({ context, record, correction, original, currentReview, 
   if (!loaded) return error ? <p role="alert">{error} <button type="button" className="text-link" onClick={() => setRetry(value => value + 1)}>Try again</button></p> : <p role="status">Loading saved answers…</p>
   return <form className="assessment-editor" name="assessment-response" onSubmit={event => void submit(event)}>
     <p className="program-response-caption">{correction ? `Correcting response revision ${original?.revision || record.latest_assessment_revision || 1}` : 'Complete the assessment and submit it for independent review.'}</p>
+    {!correction && record.origin?.type === 'FRAMEWORK_ASSESSMENT' && <>
+      <button className="button" type="button" disabled={busy || dirty} onClick={() => setWorkbookOpen(true)}>Import Excel responses</button>
+      {dirty && <p className="program-response-caption">Save your changes before importing workbook answers.</p>}
+      {workbookOpen && <AssessmentWorkbookImport url={scoped(path + '/workbook', context)} draftVersion={draftVersion}
+        requestVersion={record.version} onClose={() => setWorkbookOpen(false)} onApplied={draft => {
+          setAnswers(draft.answers)
+          setWorkbookCells(draft.workbook_cells || {})
+          setDraftVersion(draft.version)
+          setWorkbookOpen(false)
+        }}/>}
+    </>}
     <fieldset disabled={busy}>
       <legend className="sr-only">Assessment questions</legend>
       <AssessmentRequirementContext record={record} context={context} renderQuestion={(field, index) => {
@@ -201,7 +226,7 @@ function ResponseEditor({ context, record, correction, original, currentReview, 
             {field.type === 'vendor_document' && attached && <label className="assessment-response-label">Document type
               <input required value={answer.document?.document_type || ''} onChange={event => update(field.id, { document: { ...answer.document, document_type: event.target.value } })}/></label>}
           </> : <ResponseInput field={field} answer={answer} disabled={busy} onChange={value => update(field.id, value)}/>}
-          <AssessmentAnswerQuality field={field}/>
+          <AssessmentAnswerQuality field={field} provenance={workbookCells[field.id] ? { workbook_cell: workbookCells[field.id] } : undefined}/>
         </article>
       }}/>
     </fieldset>
@@ -212,6 +237,7 @@ function ResponseEditor({ context, record, correction, original, currentReview, 
       <button type="button" className="button" disabled={busy || unsupported} onClick={() => void run(async () => {
         const draft = await command<AssessmentDraft>(scoped(path + '/draft', context), { expected_version: draftVersion, correction: proof, answers, presentation_mode: 'AUTOMATIC' })
         setDraftVersion(draft.version)
+        setWorkbookCells(draft.workbook_cells || {})
         setDirty(false)
       })}>Save draft</button>
       <button className="button primary" type="submit" disabled={busy || unsupported || !visible.length}>{busy ? 'Saving…' : correction ? 'Resubmit response' : 'Submit response'}</button>
