@@ -124,6 +124,10 @@ export function ProgramOverview({ context, record, data, canAssign, onAssign, on
       request={sourceRequest || undefined} reviewer={sourceReviewer || undefined}
       context={context} programId={record?.id} onClose={() => setInspected(null)}
       onSaved={data.acceptConclusion}
+      onHistorySource={(requestId, submissionId) => {
+        setInspected(null)
+        onOpen({ section: 'Assessment', requestId, submissionId })
+      }}
       onAssessment={source && source.request_id && source.submission_id ? () => {
         setInspected(null)
         onOpen({ section: 'Assessment', requestId: source.request_id, submissionId: source.submission_id })
@@ -132,13 +136,15 @@ export function ProgramOverview({ context, record, data, canAssign, onAssign, on
   </>
 }
 
-export function RequirementEvidenceDialog({ record, source, request, reviewer, context, programId, onClose, onRequirements, onAssessment, onSaved }: {
+export function RequirementEvidenceDialog({ record, source, request, reviewer, context, programId, onClose, onRequirements, onAssessment, onHistorySource, onSaved }: {
   record: RequirementReview; onClose: () => void; onRequirements: () => void; onAssessment?: () => void
   source?: RequirementConclusionSource; request?: RequestRecord; reviewer?: string
   context?: V1Context | null; programId?: string; onSaved?: (saved: RequirementConclusion) => void
+  onHistorySource?: (requestId: string, submissionId: string) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [decision, setDecision] = useState('')
   const canRecord = source?.can_record && context && programId && onSaved
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -156,9 +162,10 @@ export function RequirementEvidenceDialog({ record, source, request, reviewer, c
       const saved = await command<RequirementConclusion>(
         scoped(`/api/v1/programs/${encodeURIComponent(programId)}/requirement-conclusions/${encodeURIComponent(record.id)}`, context),
         { tenant_id: context.tenant.id, requirement_version: source.requirement_version, submission_id: source.submission_id,
-          review_id: source.review_id, conclusion: form.get('conclusion'), rationale },
+          review_id: source.review_id, conclusion: form.get('conclusion'), rationale,
+          coverage_confirmed: form.get('coverage_confirmed') === 'on' },
       )
-      onSaved?.(saved)
+      onSaved?.({ ...saved, reviewer_name: saved.reviewer_name || context.actor.name })
     } catch (cause) {
       setError(cause instanceof V1Error && cause.status === 409
         ? 'The requirement or reviewed response changed. Reload the Overview before recording a conclusion.'
@@ -178,7 +185,7 @@ export function RequirementEvidenceDialog({ record, source, request, reviewer, c
       <div><dt>Compliance conclusion</dt><dd aria-live="polite"><RequirementConclusionBadge source={source}/></dd></div>
       {source?.saved && <>
         <div><dt>Reviewed</dt><dd>{assessmentDate(source.saved.created_at)}</dd></div>
-        <div><dt>Reviewer</dt><dd>{reviewer || 'Name unavailable'}</dd></div>
+        <div><dt>Reviewer</dt><dd>{source.saved.reviewer_name || reviewer || 'Name unavailable'}</dd></div>
         <div className="program-v215-fact-description"><dt>Evaluation rationale</dt><dd>{source.saved.rationale}</dd></div>
       </>}
     </dl>
@@ -187,11 +194,15 @@ export function RequirementEvidenceDialog({ record, source, request, reviewer, c
     {canRecord ? <form onSubmit={save} aria-busy={busy}>
       <label className="program-field">Acting reviewer<input readOnly value={context.actor.name}/></label>
       <label className="program-field">Requirement conclusion
-        <select name="conclusion" required disabled={busy} defaultValue="">
+        <select name="conclusion" required disabled={busy} value={decision} onChange={event => { setDecision(event.target.value); setError('') }}>
           <option value="" disabled>Choose a conclusion</option>
           {Object.entries(conclusionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+      {decision === 'SATISFIED' && <label className="program-v215-disclosure">
+        <input type="checkbox" name="coverage_confirmed" required disabled={busy}/>
+        I confirm that the reviewed response and evidence cover the full requirement.
+      </label>}
       <label className="program-field">Evaluation rationale
         <textarea name="rationale" required minLength={10} maxLength={2000} rows={3} disabled={busy}/>
       </label>
@@ -210,6 +221,20 @@ export function RequirementEvidenceDialog({ record, source, request, reviewer, c
         {onAssessment && <button type="button" className="button primary" onClick={onAssessment}>Open assessment</button>}
       </div>
     </>}
+    {!!source?.history?.length && <details className="program-v215-conclusion-source">
+      <summary>Decision history ({source.history.length})</summary>
+      {source.history.map(item => <div className="program-v215-trace-question" key={item.id}>
+        <RequirementConclusionBadge source={{ ...source, saved: item }}/>
+        <p>{item.id === source.saved?.id ? 'Current decision' : 'Previous decision'}</p>
+        <p>{item.reviewer_name || item.reviewed_by} · <time dateTime={item.created_at}>
+          {new Date(item.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })}
+        </time></p>
+        <p>Requirement revision {item.requirement_version} · Response revision {item.submission_revision} · Review revision {item.review_version}</p>
+        <p>{item.rationale}</p>
+        {onHistorySource && <button type="button" className="text-link"
+          onClick={() => onHistorySource(item.request_id, item.submission_id)}>Open response revision {item.submission_revision}</button>}
+      </div>)}
+    </details>}
   </RecordDialog>
 }
 

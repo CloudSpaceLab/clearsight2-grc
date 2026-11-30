@@ -43,7 +43,8 @@ export function useOverviewData(context: V1Context | null, programId: string | n
       ...current,
       conclusions: current.conclusions?.map(source => source.requirement_id === saved.requirement_id &&
         source.submission_id === saved.submission_id && source.review_id === saved.review_id
-        ? { ...source, saved, can_record: false, has_prior_conclusion: true } : source),
+        ? { ...source, saved, history: [saved, ...(source.history ?? []).filter(decision => decision.id !== saved.id)],
+          can_record: false, has_prior_conclusion: true } : source),
     })
   }
   return { ...(state.key === key ? state : { key, loading: !!key }), retry: () => setRefresh(n => n + 1), acceptConclusion }

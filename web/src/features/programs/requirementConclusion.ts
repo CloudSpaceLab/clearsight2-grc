@@ -13,6 +13,10 @@ export type RequirementConclusion = {
   submission_id: string
   review_id: string
   reviewed_by: string
+  reviewer_name?: string
+  requirement_version?: number
+  submission_revision?: number
+  review_version?: number
   conclusion: ConclusionDecision
   rationale: string
   created_at: string
@@ -30,6 +34,7 @@ export type RequirementConclusionSource = {
   in_posture_scope?: boolean
   has_prior_conclusion?: boolean
   saved?: RequirementConclusion
+  history?: RequirementConclusion[]
 }
 
 export function conclusionLabel(source?: RequirementConclusionSource) {

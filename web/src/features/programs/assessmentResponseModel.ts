@@ -86,8 +86,10 @@ export function assessmentReviewFor(record: RequestRecord, reviews: AssessmentRe
   return reviews.find(review => review.request_id === record.id && review.submission_id === record.latest_assessment_submission_id)
 }
 
-export function assessmentHref(programId: string, requestId: string) {
-  return '/?' + new URLSearchParams({ screen: 'programs', program: programId, tab: 'assessment', request: requestId })
+export function assessmentHref(programId: string, requestId: string, submissionId?: string) {
+  const params = new URLSearchParams({ screen: 'programs', program: programId, tab: 'assessment', request: requestId })
+  if (submissionId) params.set('submission', submissionId)
+  return '/?' + params
 }
 
 export function reviewGroupId(field: Field) {
