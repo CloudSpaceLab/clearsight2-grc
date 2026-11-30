@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { RecordDialog } from './RecordDialog'
-import { command, scoped, v1 } from './v1Client'
+import { command, scoped, v1, V1Error } from './v1Client'
 import type { RequestRecord, Template, V1Context } from './v1Client'
 
 type Option = { adoption_id: string; template_code: string; form_template_id: string; form_template_version: number; name: string; program_version: number; reviewer_name: string; respondents: { id: string; name: string }[]; ready: boolean; blocker?: string }
 
-export function AdoptedAssessmentDialog({ context, programId, templates, assignmentTarget, onClose, onCreated }: {
+export function AdoptedAssessmentDialog({ context, programId, templates, assignmentTarget, pinnedForm, onClose, onCreated }: {
   context: V1Context; programId: string; templates: Template[]; assignmentTarget?: string
+  pinnedForm?: { id: string; version: number }
   onClose: () => void; onCreated: (record: RequestRecord) => Promise<void>
 }) {
   const [options, setOptions] = useState<Option[]>([])
@@ -23,14 +24,20 @@ export function AdoptedAssessmentDialog({ context, programId, templates, assignm
     setLoadError('')
     void v1<{ items: Option[] }>(scoped(`/api/v1/programs/${programId}/assessment-setup`, context)).then(result => {
       if (active) {
-        const available = result.items ?? []
+        const available = (result.items ?? []).filter(option => !pinnedForm ||
+          (option.form_template_id === pinnedForm.id && option.form_template_version === pinnedForm.version))
         const ready = available.findIndex(item => item.ready)
         setOptions(available)
         setSelected(ready >= 0 ? String(ready) : available.length ? '0' : '')
       }
-    }).catch(e => { if (active) setLoadError(e instanceof Error ? e.message : 'Assessment setup could not be loaded.') }).finally(() => { if (active) setLoading(false) })
+    }).catch(e => {
+      if (!active) return
+      setLoadError(e instanceof V1Error && [403,404].includes(e.status)
+        ? 'Assessment setup is unavailable for this Program and account. The Program owner or its designated reviewer can open adopted assessment setup.'
+        : e instanceof Error ? e.message : 'Assessment setup could not be loaded.')
+    }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [context, programId, attempt])
+  }, [context, programId, attempt, pinnedForm])
   const option = selected === '' ? undefined : options[Number(selected)]
   const legacyForm = templates.find(template => selected === `collection:${template.id}`)
   return <RecordDialog title={assignmentTarget ? 'Assign a named respondent' : 'New assessment'} onClose={onClose} closeDisabled={busy}>
@@ -61,7 +68,9 @@ export function AdoptedAssessmentDialog({ context, programId, templates, assignm
         {templates.map(template => <option key={template.id} value={`collection:${template.id}`}>{template.name} · v{template.version} · Program collection</option>)}
       </select></label>
       {loadError && <p role="alert">{loadError} <button type="button" className="text-link" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
-      {!loading && !options.length && !templates.length && !loadError && <p role="status">No approved questionnaire is available for this Program. Complete framework adoption or configure an approved Program collection.</p>}
+      {!loading && !options.length && !templates.length && !loadError && <p role="status">{pinnedForm
+        ? 'This Program has no approved assessment setup for the selected form revision.'
+        : 'No approved questionnaire is available for this Program. Complete framework adoption or configure an approved Program collection.'}</p>}
       {option && <>
         <label className="program-field">Named respondent<select key={selected} name="respondent" required disabled={busy || !option.ready} defaultValue=""><option value="">Choose a person in an adopted unit</option>{(option.respondents ?? []).map(person => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>
         <label className="program-field">Independent reviewer<input readOnly value={option.reviewer_name || 'Unavailable'}/></label>

@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react'
 
 export type IconKey = 'home'|'layers'|'grid'|'form'|'users'|'shield'|'lock'|'chart'|'setting'|
-  'search'|'chevron'|'next'|'bell'|'globe'|'plus'|'filter'|'info'|'external'|'trash'|'close'|'arrow'|'check'|'risk'|'clock'
+  'search'|'chevron'|'next'|'bell'|'globe'|'plus'|'filter'|'info'|'external'|'trash'|'close'|'arrow'|'check'|'risk'|'clock'|'refresh'|'vendors'|'link'
 const icons:Record<IconKey,ReactNode> = {
+  vendors:<path d="M3 21V8l7-4v17M10 10h10v11M6 10h1M6 14h1M6 18h1M14 14h2M14 18h2"/>,
+  link:<path d="M9 15l6-6M8 16l-2 2a3 3 0 0 1-4-4l5-5a3 3 0 0 1 4 0M16 8l2-2a3 3 0 0 1 4 4l-5 5a3 3 0 0 1-4 0"/>,
+  refresh:<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 14-3l1 3M4 16l1 3a8 8 0 0 0 14-3"/>,
   home:<><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-8h6v8"/></>,
   grid:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
   layers:<><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></>,

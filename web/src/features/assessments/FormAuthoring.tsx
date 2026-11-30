@@ -13,7 +13,7 @@ type Starter={code:string;catalog_version:number;reference_label:string;template
 type Panel='outline'|'canvas'|'settings'
 type Dialog='preview'|'checks'|'send'|'activate'|'reject'|'remove'|null
 
-export function FormAuthoring({onBack,onDirty}:{onBack:()=>void;onDirty:(dirty:boolean)=>void}){
+export function FormAuthoring({onBack,onDirty,initialForm,initialDraft}:{onBack:()=>void;onDirty:(dirty:boolean)=>void;initialForm?:{id:string;version:number};initialDraft?:Draft}){
   const {context}=useV1Session()
   const [draft,setDraft]=useState<Draft|null>(null),[selected,setSelected]=useState(''),[panel,setPanel]=useState<Panel>('canvas')
   const [outlineTarget,setOutlineTarget]=useState(''),[focusTarget,setFocusTarget]=useState('')
@@ -36,6 +36,19 @@ export function FormAuthoring({onBack,onDirty}:{onBack:()=>void;onDirty:(dirty:b
   useEffect(()=>{if(!focusTarget)return;const frame=requestAnimationFrame(()=>{const target=document.getElementById(focusTarget);target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'});setFocusTarget('')});return()=>cancelAnimationFrame(frame)},[focusTarget,panel])
   useEffect(()=>{if(!dirty)return;const handler=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''};window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler)},[dirty])
   useEffect(()=>{setDraft(null);setLibrary([]);setStarters([]);setOperations([]);setDirty(false);setError('');setMessage('');if(!context)return;let live=true;Promise.all([v1<{items:LibraryItem[];next_cursor?:string}>('/api/v1/forms/templates?limit=100'),v1<{items:Starter[]}>('/api/v1/forms/starter-templates')]).then(([list,catalog])=>{if(live){setLibrary(list.items||[]);setNextCursor(list.next_cursor||'');setStarters(catalog.items||[])}}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Form library unavailable')});return()=>{live=false}},[context])
+  useEffect(()=>{
+    if(!context)return
+    if(initialDraft){start(initialDraft);return}
+    if(!initialForm)return
+    let live=true
+    const {id,version}=initialForm
+    const base=`/api/v1/forms/templates/${encodeURIComponent(id)}`
+    void Promise.all([v1<Draft>(`${base}/revisions/${version}`),v1<LibraryItem>(base)]).then(([exact,current])=>{
+      if(exact.id!==id||exact.version!==version)throw Error('This revision is unavailable.')
+      if(live)start(exact,current.template.version===version?current.operations||[]:[])
+    }).catch(e=>{if(live)setError(e instanceof Error?e.message:'This revision is unavailable.')})
+    return()=>{live=false}
+  },[context,initialForm,initialDraft])
   function edit(next:Draft){setDraft({...next,fields:orderFields(next.sections,next.fields)});setDirty(true);setMessage('')}
   function updateField(id:string,patch:Partial<Field>){if(draft)edit({...draft,fields:draft.fields.map(f=>f.id===id?{...f,...patch}:f)})}
   function updateSection(id:string,patch:Partial<Section>){if(draft)edit({...draft,sections:draft.sections.map(s=>s.id===id?{...s,...patch}:s)})}

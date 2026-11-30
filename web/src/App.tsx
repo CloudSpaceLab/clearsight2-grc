@@ -13,7 +13,7 @@ import { scopeLevel } from './shared/organizationScope'
 
 function routeFromLocation(): { screen: Screen; programId: string | null } {
   const params = new URLSearchParams(window.location.search)
-  const value = params.get('screen')
+  const value = params.get('screen') ?? (/^#\/forms(?:\?|$)/.test(window.location.hash) ? 'assessment' : null)
   const screen: Screen = value === 'programs' || value === 'assessment' ||
     value === 'home' || value === 'vendors' ? value : 'frameworks'
   return { screen, programId: readProgramId(window.location.search) }
@@ -26,6 +26,7 @@ function AppContent() {
   const [route, setRoute] = useState(routeFromLocation)
   const [formDirty, setFormDirty] = useState(false)
   const [frameworkVisit, setFrameworkVisit] = useState(0)
+  const [formsVisit, setFormsVisit] = useState(0)
   const [scope, setScope] = useState({ key: '', id: '' })
   const scopeKey = context ? JSON.stringify([context.tenant.id, context.legal_entity.id, context.actor.id]) : ''
   const hierarchy = context?.scope_hierarchy
@@ -49,7 +50,9 @@ function AppContent() {
     if (formDirty && !window.confirm('You have unsaved form changes. Leave without saving?')) return
     setFormDirty(false)
     if (screen === 'frameworks') setFrameworkVisit(visit => visit + 1)
+    if (screen === 'assessment') setFormsVisit(visit => visit + 1)
     const location = new URL(window.location.href)
+    location.hash = ''
     location.searchParams.set('screen', screen)
     if (screen !== 'programs') location.searchParams.delete('program_search')
     for(const key of ['form','version','group','tab','request','issue','queue','schedules','adoption_program','adoption_template','adoption_edition','vendor','vendor_view','vendor_draft'])location.searchParams.delete(key)
@@ -69,7 +72,7 @@ function AppContent() {
             onBackPrograms={() => navigate('programs')}
             onOpenHome={() => navigate('home')}
             openFrameworks={() => navigate('frameworks')} />
-      : route.screen === 'assessment' ? <AssessmentWorkspace onAuthoringDirty={setFormDirty} />
+      : route.screen === 'assessment' ? <AssessmentWorkspace key={formsVisit} onAuthoringDirty={setFormDirty} />
       : route.screen === 'vendors' ? <VendorsWorkspace enabled={v1Enabled} key={scopeKey}/>
       : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} onHome={()=>navigate('home')} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}
   </DesignShell></>
