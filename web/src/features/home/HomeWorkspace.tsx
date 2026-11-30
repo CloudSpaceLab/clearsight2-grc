@@ -110,7 +110,7 @@ export function HomeWorkspace({onNavigate,organizationScope}:{onNavigate:(screen
         <article className="home-card"><h2>Vendors &amp; onboarding</h2><p>Relationship status and due diligence</p>
           <dl>{[{label:'Active',status:'ACTIVE'},{label:'Proposed',status:'PROPOSED'},{label:'Under review',status:'UNDER_REVIEW'}].map(({label,status})=><div key={status}><dt>{label}</dt><dd>{vendorPage?`${vendorPage.next_cursor?'At least ':''}${vendorPage.items.filter(item=>item.relationship.status===status).length}`:'Unavailable'}</dd></div>)}<div><dt>Overdue due diligence</dt><dd>Unavailable</dd></div></dl>
           <small>{vendorPage?`Visible relationships returned by v1${vendorPage.next_cursor?' · first page only':''}. Other relationship states are not included in these rows.`:'Vendor summaries require authorized relationship records.'}</small>
-          <button className="button home-action" disabled>Vendor register unavailable</button>
+          <button className="button home-action" onClick={()=>onNavigate('vendors')}>Open vendor register</button>
         </article>
         <article className="home-card"><h2>Forms &amp; assessments</h2><p>Form-linked requests visible to this account</p>
           <dl>{([{label:'Draft',status:'DRAFT'},{label:'Open',status:'OPEN'},{label:'Ready',status:'READY'},{label:'Submitted',status:'SUBMITTED'},{label:'Expired',status:'EXPIRED'}] as const).map(({label,status})=><div key={status}><dt>{label}</dt><dd>{formSummary?`${formSummary.limited?'At least ':''}${formSummary.counts[status]}`:'Unavailable'}</dd></div>)}<div><dt>Review decisions</dt><dd>Unavailable</dd></div></dl>

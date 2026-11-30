@@ -8,20 +8,21 @@ import { HomeWorkspace } from './features/home/HomeWorkspace'
 import { ProgramWorkspace } from './features/programs/ProgramWorkspace'
 import { readProgramId } from './features/programs/programRecord'
 import { AssessmentWorkspace } from './features/assessments/AssessmentWorkspace'
+import { VendorsWorkspace } from './features/vendors/VendorsWorkspace'
 import { scopeLevel } from './shared/organizationScope'
 
 function routeFromLocation(): { screen: Screen; programId: string | null } {
   const params = new URLSearchParams(window.location.search)
   const value = params.get('screen')
   const screen: Screen = value === 'programs' || value === 'assessment' ||
-    value === 'home' ? value : 'frameworks'
+    value === 'home' || value === 'vendors' ? value : 'frameworks'
   return { screen, programId: readProgramId(window.location.search) }
 }
 
 const v1Enabled = import.meta.env.VITE_PROGRAM_BACKEND === 'v1'
 export default function App() { return v1Enabled ? <V1SessionProvider><AppContent/></V1SessionProvider> : <AppContent/> }
 function AppContent() {
-  const { context } = useV1Session()
+  const { context, controls } = useV1Session()
   const [route, setRoute] = useState(routeFromLocation)
   const [formDirty, setFormDirty] = useState(false)
   const [frameworkVisit, setFrameworkVisit] = useState(0)
@@ -51,14 +52,15 @@ function AppContent() {
     const location = new URL(window.location.href)
     location.searchParams.set('screen', screen)
     if (screen !== 'programs') location.searchParams.delete('program_search')
-    for(const key of ['form','version','group','tab','request','issue','queue','schedules','adoption_program','adoption_template','adoption_edition'])location.searchParams.delete(key)
+    for(const key of ['form','version','group','tab','request','issue','queue','schedules','adoption_program','adoption_template','adoption_edition','vendor','vendor_view','vendor_draft'])location.searchParams.delete(key)
     if (screen === 'programs' && programId) location.searchParams.set('program', programId)
     else location.searchParams.delete('program')
     window.history.pushState(null, '', location)
     setRoute({ screen, programId: screen === 'programs' ? programId ?? null : null })
   }
 
-  return <DesignShell sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
+  return <>{controls}<DesignShell sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
+    workspaceName={context?.tenant.name} demoMode={context?.demo_mode}
     scopeNodes={scopeNodes} scopeId={scopeId} scopeNote={scopeDescription} onScopeChange={id=>setScope({ key: scopeKey, id })}>
     {route.screen === 'home' ? <HomeWorkspace onNavigate={screen => navigate(screen)} organizationScope={selectedScope} />
       : route.screen === 'programs'
@@ -68,6 +70,7 @@ function AppContent() {
             onOpenHome={() => navigate('home')}
             openFrameworks={() => navigate('frameworks')} />
       : route.screen === 'assessment' ? <AssessmentWorkspace onAuthoringDirty={setFormDirty} />
+      : route.screen === 'vendors' ? <VendorsWorkspace enabled={v1Enabled} key={scopeKey}/>
       : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} onHome={()=>navigate('home')} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}
-  </DesignShell>
+  </DesignShell></>
 }

@@ -7,7 +7,7 @@
 
 
 /* Unified specification: desktop composition, tablet stacking and touch input. */
-@media(min-width:1440px){.app:has(.home-workspace) .sidebar{width:220px}.app:has(.home-workspace) .content{padding-inline:32px}.home-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1440px){.app:has(.home-workspace) .content{padding-inline:32px}.home-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1023px){.home-analysis{grid-template-columns:1fr}}
 @media(max-width:767px){.home-metrics{grid-template-columns:1fr}.home-period select{font-size:16px}.home-workspace .page-heading{min-height:0;margin-bottom:24px}.home-card-heading{gap:8px}.home-tabs button{min-width:64px}}
 

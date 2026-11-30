@@ -68,32 +68,11 @@
 .organization-scope-reset { min-height: 36px; padding-inline: 4px; font-size: 11px; }
 :is(.organization-scope-clear,.organization-scope-reset):hover { background: var(--soft); }
 
-@media (min-width: 1024px) and (max-width: 1439px) {
-  .main > .topbar:has(.organization-scope) { padding-inline: 20px; gap: 10px; }
-  .topbar .organization-scope ~ .global-search {
-    justify-content: center;
-    flex: none;
-    width: 42px;
-    min-width: 42px;
-    padding: 0;
-  }
-  .topbar .organization-scope ~ .global-search > span,
-  .topbar .organization-scope ~ .profile > div:not(.avatar) { display: none; }
-  .topbar .organization-scope ~ .profile { min-width: 0; margin: 0; padding: 0; border: 0; }
-}
-
 @media (max-width: 1023px) {
-  .main > .topbar:has(.organization-scope) {
-    height: auto;
-    min-height: 92px;
-    flex-wrap: wrap;
-    padding-block: 8px 10px;
-    column-gap: 8px;
-  }
   .topbar .organization-scope { order: 1; flex: 1 0 100%; max-width: none; }
   .organization-scope-field select { height: 40px; }
   .organization-scope-next.icon { margin-bottom: 14px; }
-  .main:has(> .topbar .organization-scope) :is(.detail-card, .sections-panel, .assistance-column) { top: 136px; }
+  .app-shell .main :is(.detail-card, .sections-panel, .assistance-column) { top: var(--shell-header-height); }
 }
 
 @media (max-width: 560px) {

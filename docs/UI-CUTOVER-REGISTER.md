@@ -17,7 +17,7 @@ Updated: 2026-10-20. Applies only to v2; no claim of complete visual parity, ent
 | Framework Adoption | `clearsight-framework-designs` / `clearsight-designs-01-05` | Not implemented | Actor-bound edition/requirement review, maker-checker |
 | Program Workspace | `clearsight-program-designs` | Approved layout plus authenticated Program detail/directory, native code/status/type/function/jurisdiction, approved requirements, linked controls and active evidence contract references. Server-scoped search and lifecycle filters supported. | Missing authorized four overview metrics, activity assessments, adoption/forms, issues/attention drills, policy-safe verified scoring, mutations and live SSO deployment |
 | Assessment Workspace | `clearsight-designs-01-05` | Approved three-pane shell, keyboard tabs and honest empty states; visual review pending | Forms/response revision, assessor ownership, evidence |
-| Vendor Management | `clearsight-vendor-management-designs` | Not implemented | Third-party identity, forms, scoped access |
+| Vendor Management | `clearsight-vendor-management-designs`, vendor journey from `clearsight-v2.15/inbox.html` | [Partial integration](VENDOR-V215-ACCEPTANCE.md) with authenticated register, engagement, intake, due diligence, requests, documents and activation checks | Dossier approval, scoped request actions and lifecycle completion still require acceptance |
 | Operational Risk | `clearsight-operational-risk-designs` | Not implemented | Risk/loss/RCSA/KRI canonical owner and period model |
 | Privacy / Data | `clearsight-privacy-data-designs` | Not implemented | ROPA/DPIA records, approved scopes |
 | Controls / Policies | `clearsight-controls-policies-designs` | Not implemented | Approved control revisions and evidence links |

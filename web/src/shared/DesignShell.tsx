@@ -1,23 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Icon } from './Icons'
 import type { IconKey } from './Icons'
 import { OrganizationScopeBar } from './OrganizationScopeBar'
 import type { OrganizationScopeNode } from './organizationScope'
+import './DesignShell.css'
 
-export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment'
+export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors'
 const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
   {label:'Home',icon:'home',screen:'home'},
   {label:'Frameworks',icon:'layers',screen:'frameworks'},
-  {label:'Programs',icon:'grid',screen:'programs'},{label:'Forms',icon:'form',screen:'assessment'},
-  {label:'Vendors',icon:'users'},{label:'Risk & Losses',icon:'shield'},
+  {label:'Programs',icon:'grid',screen:'programs'},{label:'Forms & assessments',icon:'form',screen:'assessment'},
+  {label:'Vendors',icon:'users',screen:'vendors'},{label:'Risk & Losses',icon:'shield'},
   {label:'Privacy',icon:'lock'},{label:'Reports',icon:'chart'}
 ]
 
-export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote}:{
+export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote,workspaceName,demoMode}:{
   sessionName?:string;screen:Screen;onNavigate:(screen:Screen)=>void;children:ReactNode
   scopeNodes: OrganizationScopeNode[]; scopeId: string; onScopeChange: (id:string)=>void; scopeNote: string
+  workspaceName?: string; demoMode?: boolean
 }){
+  const vendorLayout = screen === 'vendors'
+  const [menuOpen,setMenuOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const sidebar = useRef<HTMLElement>(null)
   const [dark,setDark]=useState(()=>{
     try { const saved=localStorage.getItem('clearsight-theme'); if(saved==='dark'||saved==='light')return saved==='dark' } catch { /* Storage may be unavailable. */ }
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
@@ -26,24 +32,17 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
     document.documentElement.dataset.theme=dark?'dark':'light'
     try { localStorage.setItem('clearsight-theme',dark?'dark':'light') } catch { /* Theme still works for this session. */ }
   },[dark])
-  return <div className="app" data-theme={dark?'dark':'light'}>
+  function closeMenu() { setMenuOpen(false); menuButton.current?.focus() }
+  useEffect(() => {
+    if (menuOpen) sidebar.current?.querySelector<HTMLButtonElement>('button')?.focus()
+  }, [menuOpen])
+  return <div className={'app app-shell'+(vendorLayout?' vendor-shell':'')} data-theme={dark?'dark':'light'} onKeyDown={event => {
+    if (menuOpen && event.key === 'Escape') closeMenu()
+  }}>
     <a href="#content" className="skip-link">Skip to content</a>
-    <aside className="sidebar" aria-label="Main navigation">
-      <div className="logo"><div className="logo-mark" aria-hidden="true"><i className="a"/><i className="b"/><i className="c"/></div>
-        <div><strong>ClearSight</strong><small>Governance · Risk · Compliance</small></div></div>
-      <nav className="nav" aria-label="Primary">
-        {nav.map(item=>item.screen
-          ? <button key={item.label} type="button" aria-label={item.label} className={'nav-item'+(screen===item.screen?' active':'')}
-              aria-current={screen===item.screen?'page':undefined} onClick={()=>onNavigate(item.screen as Screen)}>
-              <Icon name={item.icon}/><span>{item.label}</span></button>
-          : <span key={item.label} className="nav-item" aria-disabled="true"
-              title="Requires authenticated operational services"><Icon name={item.icon}/><span>{item.label}</span></span>)}
-      </nav>
-      <div className="side-bottom"><span className="nav-item" aria-disabled="true"><Icon name="setting"/><span>Settings</span></span>
-        <div className="release">ClearSight 2 · Foundation preview<br/>October 2026</div></div>
-    </aside>
-    <div className="main">
-      <header className="topbar">
+    <header className="topbar">
+        <button className="top-icon shell-menu-toggle" ref={menuButton} type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} aria-controls="primary-sidebar" onClick={()=>menuOpen ? closeMenu() : setMenuOpen(true)}><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
+        <div className="logo"><div className="logo-mark" aria-hidden="true"><i className="a"/><i className="b"/><i className="c"/></div><strong>ClearSight</strong></div>
         <OrganizationScopeBar nodes={scopeNodes} selectedId={scopeId} onChange={onScopeChange} note={scopeNote}/>
         <div className="grow"/>
         <button type="button" className="global-search" disabled title="Requires authorized search" aria-label="Search unavailable">
@@ -52,16 +51,28 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
           onClick={()=>setDark(value=>!value)} aria-pressed={dark}
           aria-label={dark?'Switch to light appearance':'Switch to dark appearance'}
           title={dark?'Switch to light appearance':'Switch to dark appearance'}>
-          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{dark
-            ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></>
-            : <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>}</svg>
+          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
         </button>
         <button className="top-icon" type="button" disabled aria-label="Notifications unavailable"><Icon name="bell"/></button>
         <div className="profile" title={sessionName || 'Not signed in'} role="group" aria-label={sessionName || 'Not signed in'}>
           <div className="avatar" aria-hidden="true">{sessionName?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '—'}</div>
-          <div><strong>{sessionName || 'Not signed in'}</strong><small>Foundation preview</small></div>
         </div>
-      </header>
+    </header>
+    {menuOpen && <button className="shell-menu-backdrop" type="button" onClick={closeMenu} aria-label="Close navigation" tabIndex={-1}/>}
+    <aside className="sidebar" id="primary-sidebar" ref={sidebar} data-open={menuOpen || undefined} aria-label="Main navigation">
+      {workspaceName && <div className="shell-organization" role="group" aria-label={workspaceName}><span aria-hidden="true">{workspaceName.charAt(0)}</span><div><strong>{workspaceName}</strong>{demoMode && <small>Demo workspace</small>}</div></div>}
+      <p className="shell-nav-label">Your workspace</p>
+      <nav className="nav" aria-label="Primary">
+        {nav.map(item=>item.screen
+          ? <button key={item.label} type="button" aria-label={item.label} className={'nav-item'+(screen===item.screen?' active':'')}
+              aria-current={screen===item.screen?'page':undefined} onClick={()=>{ if (menuOpen) closeMenu(); onNavigate(item.screen as Screen) }}>
+              <Icon name={item.icon}/><span>{item.label}</span></button>
+          : <span key={item.label} className="nav-item" aria-disabled="true"
+              title="Requires authenticated operational services"><Icon name={item.icon}/><span>{item.label}</span></span>)}
+      </nav>
+      <div className="side-bottom"><span className="nav-item" aria-disabled="true"><Icon name="setting"/><span>Settings</span></span></div>
+    </aside>
+    <div className="main">
       <main className={screen==='programs' ? 'content program-page' : screen==='assessment' ? 'content assessment-page' : 'content'} id="content">
         {scopeId && <p className="organization-scope-note">{scopeNote}</p>}
         {children}
