@@ -17,14 +17,11 @@ type Props = {
   onAssessment: () => void
   onHistory: () => void
   onAssign: () => void
-  onCopilot: () => void
-  copilotOpen: boolean
   onMention: () => void
-  copilotPanel: React.ReactNode
 }
 
 export function ProgramWorkspaceHeader({ record, data, programMessage, organization, actor, canAssign,
-  onHome, onBack, onAssessment, onHistory, onAssign, onCopilot, copilotOpen, onMention, copilotPanel }: Props) {
+  onHome, onBack, onAssessment, onHistory, onAssign, onMention }: Props) {
   const posture = data.postureAvailable ? programRequirementPosture(data.conclusions) : undefined
   const measures: { label: string; note: string; icon: IconKey; value?: number; total?: number }[] = [
     { label: 'Satisfied', note: 'Applicable requirements · no completion proxy', icon: 'shield',
@@ -71,12 +68,9 @@ export function ProgramWorkspaceHeader({ record, data, programMessage, organizat
       </div>
       <div className="program-v215-actions">
         <button type="button" className="button primary" disabled={!record} onClick={onAssessment}>Open assessment <Icon name="next"/></button>
-        <button type="button" className="button program-copilot-trigger" id="program-copilot-trigger" disabled={!record} onClick={onCopilot}
-          aria-expanded={copilotOpen} aria-controls={copilotOpen ? 'program-copilot' : undefined}><Icon name="form"/> Copilot</button>
         <button type="button" className="button" disabled={!record} onClick={onMention}><Icon name="users"/> Mention</button>
       </div>
     </header>
-    {copilotPanel}
     <section className="surface program-v215-target" aria-label="Assessment target">
       <label htmlFor="program-assessment-target">Assessment target</label>
       <select id="program-assessment-target" disabled aria-describedby="program-target-note">

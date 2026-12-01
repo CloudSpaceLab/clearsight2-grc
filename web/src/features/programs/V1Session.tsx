@@ -24,10 +24,10 @@ export function V1SessionProvider({ children }: { children: ReactNode }) {
     finally { setLoading(false) }
   }
   useEffect(() => { void refresh() }, [])
-  const controls = <section className="v1-session" aria-label="Backend session">
-      {loading ? <span role="status">Checking backend session…</span> : context ? <><span><strong>{context.actor.name}</strong> · {context.tenant.name} · {context.mode}{context.demo_mode ? ' · Development demo database' : ''}</span><button className="text-link" disabled={busy} onClick={async () => { setBusy(true); try { await command('/api/v1/demo/logout', {}); await refresh() } catch (e) { setError(String(e)) } finally { setBusy(false) } }}>Sign out</button></>
-        : <form onSubmit={async e => { e.preventDefault(); setBusy(true); setError(''); try { const account = accounts.find(a => a.username === username); if (!account) throw Error('Choose a demo account'); await command('/api/v1/demo/login', { username, password: account.password }); await refresh() } catch (err) { setError(err instanceof Error ? err.message : 'Sign-in failed') } finally { setBusy(false) } }}>
-          <label>Local v1 demo account<select value={username} onChange={e => setUsername(e.target.value)} required><option value="">Choose account</option>{accounts.map(a => <option key={a.username} value={a.username}>{a.label}</option>)}</select></label><button className="button" disabled={busy || !accounts.length}>Sign in</button><span>Uses the backend’s demo session; no browser identity override.</span>
+  const controls = <section className="v1-session" aria-label="Session">
+      {loading ? <span role="status">Checking sign-in status…</span> : context ? <><span><strong>{context.actor.name}</strong> · {context.tenant.name}</span><button className="text-link" disabled={busy} onClick={async () => { setBusy(true); try { await command('/api/v1/demo/logout', {}); await refresh() } catch (e) { setError(String(e)) } finally { setBusy(false) } }}>Sign out</button></>
+        : <form onSubmit={async e => { e.preventDefault(); setBusy(true); setError(''); try { const account = accounts.find(a => a.username === username); if (!account) throw Error('Choose an account'); await command('/api/v1/demo/login', { username, password: account.password }); await refresh() } catch (err) { setError(err instanceof Error ? err.message : 'Sign-in failed') } finally { setBusy(false) } }}>
+          <label>Account<select value={username} onChange={e => setUsername(e.target.value)} required><option value="">Choose account</option>{accounts.map(a => <option key={a.username} value={a.username}>{a.label}</option>)}</select></label><button className="button" disabled={busy || !accounts.length}>Sign in</button>
         </form>}
       {error && <p role="alert">{error}</p>}
     </section>

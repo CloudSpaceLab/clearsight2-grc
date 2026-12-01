@@ -14,10 +14,10 @@ const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
   {label:'Privacy',icon:'lock'},{label:'Reports',icon:'chart'}
 ]
 
-export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote,workspaceName,demoMode}:{
+export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote,workspaceName}:{
   sessionName?:string;screen:Screen;onNavigate:(screen:Screen)=>void;children:ReactNode
   scopeNodes: OrganizationScopeNode[]; scopeId: string; onScopeChange: (id:string)=>void; scopeNote: string
-  workspaceName?: string; demoMode?: boolean
+  workspaceName?: string
 }){
   const vendorLayout = screen === 'vendors'
   const [menuOpen,setMenuOpen] = useState(false)
@@ -59,7 +59,7 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
     </header>
     {menuOpen && <button className="shell-menu-backdrop" type="button" onClick={closeMenu} aria-label="Close navigation" tabIndex={-1}/>}
     <aside className="sidebar" id="primary-sidebar" ref={sidebar} data-open={menuOpen || undefined} aria-label="Main navigation">
-      {workspaceName && <div className="shell-organization" role="group" aria-label={workspaceName}><span aria-hidden="true">{workspaceName.charAt(0)}</span><div><strong>{workspaceName}</strong>{demoMode && <small>Demo workspace</small>}</div></div>}
+      {workspaceName && <div className="shell-organization" role="group" aria-label={workspaceName}><span aria-hidden="true">{workspaceName.charAt(0)}</span><div><strong>{workspaceName}</strong></div></div>}
       <p className="shell-nav-label">Your workspace</p>
       <nav className="nav" aria-label="Primary">
         {nav.map(item=>item.screen

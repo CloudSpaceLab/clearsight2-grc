@@ -25,7 +25,7 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(url())
-  const account = page.getByRole('combobox', { name: 'Local v1 demo account' })
+  const account = page.getByRole('combobox', { name: 'Account' })
   await account.selectOption({ label: process.env.VENDOR_DEMO_ACCOUNT || 'Program Owner' })
   const list = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/vendors')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
