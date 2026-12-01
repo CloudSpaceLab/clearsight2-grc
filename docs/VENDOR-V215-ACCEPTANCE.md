@@ -97,3 +97,5 @@ See the dated [Vendor follow-up evidence](../.local/demo-packages/2026-11-30-ful
 ## 1 December 2026 · Request history and reassessment regression
 
 Live retest on 5174: Internal Auditor opened Cedarbridge History and verified Initial round 1 and Clarification round 2 both show Submitted, with the Inconclusive decision still visible. An isolated automated reassessment test started a periodic assessment for an Active fixture and verified the completed onboarding response and decision remained stored. The live demo has no eligible engagement. The dossier still displays request rounds for the current episode only, so cross-episode visibility remains open.
+
+On 1 December 2026, the shared sidebar's Home item was hidden at the user's request. The Home route and existing breadcrumbs remain available. The Cedarbridge dossier was verified on port 5174 with the other sidebar items visible.

@@ -8,7 +8,6 @@ import './DesignShell.css'
 
 export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors'
 const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
-  {label:'Home',icon:'home',screen:'home'},
   {label:'Frameworks',icon:'layers',screen:'frameworks'},
   {label:'Programs',icon:'grid',screen:'programs'},{label:'Forms & assessments',icon:'form',screen:'assessment'},
   {label:'Vendors',icon:'users',screen:'vendors'},{label:'Risk & Losses',icon:'shield'},
