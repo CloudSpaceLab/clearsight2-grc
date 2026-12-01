@@ -100,13 +100,20 @@ jobs:
             --no-first-run --virtual-time-budget=5000 \
             --user-data-dir="$RUNNER_TEMP/chrome-dom-assessment" --dump-dom \
             "http://127.0.0.1:4173/?screen=assessment" > "$RUNNER_TEMP/assessment-dom.html" 2>/dev/null
-          grep -q 'class="framework-row' "$RUNNER_TEMP/framework-dom.html"
-          grep -q 'class="detail-card"' "$RUNNER_TEMP/framework-dom.html"
-          grep -q 'program-panel-overview' "$RUNNER_TEMP/program-dom.html"
-          grep -q 'Evidence review does not establish compliance' "$RUNNER_TEMP/program-dom.html"
-          grep -q 'empty-value' "$RUNNER_TEMP/program-dom.html"
-          grep -q 'assessment-view-questions' "$RUNNER_TEMP/assessment-dom.html"
-          grep -q 'No authorized questions' "$RUNNER_TEMP/assessment-dom.html"
+          require_dom() {
+            local screen="$1" marker="$2"
+            if ! grep -Fq "$marker" "$RUNNER_TEMP/$screen-dom.html"; then
+              echo "::error title=$screen capture::Expected DOM marker missing: $marker"
+              return 1
+            fi
+          }
+          require_dom framework 'class="framework-row'
+          require_dom framework 'class="detail-card"'
+          require_dom program 'id="program-panel-overview"'
+          require_dom program 'Requirement outcomes'
+          require_dom program 'Compliance conclusions unavailable'
+          require_dom assessment 'class="forms-register forms-library"'
+          require_dom assessment 'Sign in to view forms and assessments available to your organization.'
           python3 - <<'PY'
           from pathlib import Path
           import struct
