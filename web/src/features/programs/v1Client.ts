@@ -73,7 +73,7 @@ export async function v1<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
-  const response = await fetch(path, { ...init, headers, credentials: 'same-origin', cache: 'no-store' })
+  const response = await fetch(path, { ...init, headers, credentials: init.credentials ?? 'same-origin', cache: 'no-store' })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     throw new V1Error(response.status, typeof body?.message === 'string' ? body.message : `Service returned ${response.status}`)

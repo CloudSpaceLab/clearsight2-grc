@@ -111,7 +111,7 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
     </>}
     {isOverview && <>
       <div className="vendor-metrics">
-        <VendorMetric icon="risk" title="Criticality" value={<span className="vendor-pill">{label(relationship.criticality)}</span>} note="Set for this service"/>
+        <VendorMetric icon="risk" title="Criticality" value={<span className="vendor-pill" data-criticality={relationship.criticality}>{label(relationship.criticality)}</span>} note="Set for this service"/>
         <VendorMetric icon="shield" title="Assurance programs" value={programCount ?? '—'} note={links.data?.next_cursor ? 'Active program links on this page' : 'Active program links for this service'}/>
         <VendorMetric icon="form" title="Current accepted evidence" value="—" note="Accepted-evidence total unavailable"/>
         <VendorMetric icon="clock" title="Lifecycle" value={<span className="vendor-pill" data-status={relationship.status}>{label(relationship.status)}</span>} note={'Contract review ' + date(relationship.renewal_at)}/>

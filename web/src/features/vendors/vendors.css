@@ -111,6 +111,10 @@
 .vendor-table small { font-size: 11px; color: var(--muted); }
 .vendor-table .button { min-height: 34px; padding: 6px 10px; }
 .vendor-pill { border-radius: 6px; padding: 4px 7px; font-size: 10px; background: var(--vendor-selected); color: var(--blue); }
+.vendor-metric .vendor-pill { letter-spacing: normal; }
+.vendor-pill[data-criticality=STANDARD], .vendor-pill[data-status=EXITING], .vendor-pill[data-status=TERMINATED] { background: var(--soft); color: var(--text-primary); }
+.vendor-pill[data-criticality=IMPORTANT] { background: var(--conclusion-warning-bg); color: var(--conclusion-warning-text); }
+.vendor-pill[data-criticality=CRITICAL] { background: var(--conclusion-danger-bg); color: var(--conclusion-danger-text); }
 .vendor-pill[data-status=ACTIVE] { background: var(--conclusion-success-bg); color: var(--conclusion-success-text); }
 .vendor-pill[data-status=RESTRICTED], .vendor-pill[data-status=SUSPENDED] { background: var(--conclusion-warning-bg); color: var(--conclusion-warning-text); }
 

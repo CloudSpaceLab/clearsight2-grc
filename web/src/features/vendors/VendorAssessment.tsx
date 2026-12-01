@@ -26,7 +26,8 @@ export function VendorCommandForm({ title, action, endpoint, children, build, on
         : result?.state === 'LINK_CREATED_EMAIL_NOT_SENT' ? ' The link was created, and the supplier email was not sent.'
         : result?.state === 'REQUEST_READY_INVITATION_NOT_ISSUED' ? ' The request is ready and no invitation was issued.' : ''
       if (result?.capture_url && result.state === 'LINK_CREATED_EMAIL_NOT_SENT') onCaptureLink?.(result.capture_url)
-      onSaved(success + delivery + (result?.receipt?.id ? ' Receipt ' + result.receipt.id + '.' : ''))
+      const recovery = result?.recovery ? ' ' + result.recovery : ''
+      onSaved(success + delivery + recovery + (result?.receipt?.id ? ' Receipt ' + result.receipt.id + '.' : ''))
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The vendor action failed.') }
     finally { lock.current = false; setBusy(false) }
   }
@@ -75,6 +76,7 @@ export function AssessmentActions({ assessment, detail, setup, engagement, chang
   const base = assessmentPath(assessment.id)
   const expected = { expected_version: assessment.version }
   const status = assessment.status
+  const canReassess = ['ACTIVE', 'RESTRICTED', 'SUSPENDED'].includes(engagement.relationship.status)
   const clarificationFields = (detail?.answers ?? []).filter(answer => answer.visibility === 'VISIBLE')
   return <>
     <VendorPanel title="Current due diligence">
@@ -128,7 +130,10 @@ export function AssessmentActions({ assessment, detail, setup, engagement, chang
         <label>Cancellation reason<textarea name="reason" required/></label>
       </VendorCommandForm></details>
     </VendorPanel>}
-    {(status === 'COMPLETED' || status === 'CANCELLED') && <StartAssessment engagement={engagement} previous={assessment} changed={changed}/>}
+    {(status === 'CANCELLED' || (status === 'COMPLETED' && canReassess)) && <StartAssessment engagement={engagement} previous={assessment} changed={changed}/>}
+    {status === 'COMPLETED' && !canReassess && <VendorPanel title="Reassessment">
+      <p>Periodic and triggered reassessments are available after the service enters an active, restricted or suspended state.</p>
+    </VendorPanel>}
   </>
 }
 

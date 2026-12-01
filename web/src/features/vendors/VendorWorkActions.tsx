@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { VendorCommandForm } from './VendorAssessment'
 import { VendorPanel, VendorReadState, VendorRecordTable } from './VendorUi'
 import { date, endOfDay, label, useVendorForms, useVendorRead, vendorPath } from './vendorModel'
@@ -95,6 +95,13 @@ export function VendorWorkActions({ work, actor, onSaved, onCaptureLink, onClose
 
 export function VendorCaptureLink({ url, dismiss }: { url: string; dismiss: () => void }) {
   const [message, setMessage] = useState('')
+  const [manualCopy, setManualCopy] = useState(false)
+  const manualLink = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!manualCopy) return
+    manualLink.current?.focus()
+    manualLink.current?.select()
+  }, [manualCopy])
   const link = URL.canParse(url) ? new URL(url) : undefined
   const allowed = link && !link.username && !link.password && (link.protocol === 'https:' ||
     (link.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(link.hostname)))
@@ -102,8 +109,17 @@ export function VendorCaptureLink({ url, dismiss }: { url: string; dismiss: () =
     {allowed ? <><p>The service created an invitation link. Use an approved channel to share it with the assigned supplier.</p>
       <div className="vendor-actions"><button className="button primary" onClick={async () => {
         try { await navigator.clipboard.writeText(link.href); setMessage('Invitation link copied.') }
-        catch { setMessage('Clipboard access is unavailable.') }
-      }}>Copy invitation link</button><button className="button vendor-quiet" onClick={dismiss}>Dismiss</button></div>
+        catch {
+          setMessage('The browser blocked automatic copying. Copy the selected link manually.')
+          setManualCopy(true)
+        }
+      }}>Copy invitation link</button>
+        {!manualCopy && <button className="button vendor-quiet" onClick={() => {
+          setMessage('Copy the selected link using your keyboard or the browser’s Copy command.')
+          setManualCopy(true)
+        }}>Copy manually</button>}
+        <button className="button vendor-quiet" onClick={dismiss}>Dismiss</button></div>
+      {manualCopy && <div className="vendor-form"><label>Invitation link<input ref={manualLink} type="text" value={link.href} readOnly autoComplete="off" spellCheck={false}/></label></div>}
       {message && <p role="status">{message}</p>}</> : <><p>The returned invitation address is unavailable for sharing.</p><button className="button" onClick={dismiss}>Dismiss</button></>}
   </VendorPanel>
 }
