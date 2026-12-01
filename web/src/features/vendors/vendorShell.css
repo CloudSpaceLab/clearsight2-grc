@@ -1,0 +1,35 @@
+.vendor-shell.app {
+  --vendor-canvas: #f3f5f9;
+  --vendor-accent: #245dd8;
+  --vendor-accent-hover: #1b4db7;
+  --vendor-selected: #edf3ff;
+  --text-primary: #17263d;
+  --surface: #fff;
+  --soft: #f6f8fb;
+  --muted: #56677e;
+  --stroke: #dce3ed;
+  --blue: #245dd8;
+  --shadow: 0 1px 2px #14263d05, 0 4px 12px #14263d04;
+  background: var(--vendor-canvas);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif;
+  line-height: 1.55;
+}
+.vendor-shell.app[data-theme=dark] {
+  --vendor-canvas: #0f1724;
+  --vendor-selected: #253b60;
+  --text-primary: #ecf1fa;
+  --surface: #172234;
+  --soft: #1c2a3e;
+  --muted: #b4c1d3;
+  --stroke: #334359;
+  --blue: #9bbcff;
+  --shadow: 0 1px 2px #0002, 0 4px 16px #0001;
+}
+.vendor-shell .main > .content { width: 100%; min-width: 0; max-width: 1760px; align-self: start; margin: 0 auto; padding: 32px clamp(20px, 2.6vw, 42px) 40px; }
+@media (max-width: 1023px) {
+  .vendor-shell .main > .content { padding: 28px 24px 36px; }
+}
+@media (max-width: 767px) {
+  .vendor-shell .main > .content { padding: 24px 16px 32px; }
+}

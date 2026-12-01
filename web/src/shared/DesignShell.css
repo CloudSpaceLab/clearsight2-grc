@@ -1,0 +1,154 @@
+/* Shared layout for the authenticated workspace header, navigation and page. */
+.app.app-shell {
+  --shell-header-height: 80px;
+  --shell-rail-width: 236px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: var(--shell-header-height) minmax(0, 1fr);
+}
+
+.app-shell > .main { grid-area: 2 / 2; }
+.app.app-shell > .sidebar {
+  grid-area: 2 / 1;
+  position: sticky;
+  top: var(--shell-header-height);
+  height: calc(100dvh - var(--shell-header-height));
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  width: var(--shell-rail-width);
+  padding: 24px 14px 16px;
+  background: var(--surface);
+  border-color: var(--stroke);
+}
+
+.app.app-shell > :is(.topbar, .sidebar) {
+  --text-primary: #17263d;
+  --surface: #fff;
+  --soft: #f6f8fb;
+  --muted: #56677e;
+  --stroke: #dce3ed;
+  --blue: #245dd8;
+  --shell-selected: #edf3ff;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif;
+  line-height: 1.55;
+}
+
+.shell-organization { display: flex; gap: 10px; align-items: center; padding: 0 10px 24px; font-size: 12px; line-height: 1.45; }
+.shell-organization > span { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--text-primary); color: var(--surface); }
+.shell-organization small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+.shell-nav-label { margin: 12px 12px 10px; font-size: 9px; letter-spacing: .12em; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.app-shell > .sidebar .nav { gap: 3px; }
+.app-shell > .sidebar .nav-item { min-height: 44px; height: auto; padding: 10px 12px; gap: 11px; color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: 550; }
+.app-shell > .sidebar .nav-item .icon { width: 18px; height: 18px; color: inherit; }
+.app-shell > .sidebar .nav-item.active { color: var(--blue); background: var(--shell-selected); border: 1px solid color-mix(in srgb, var(--blue) 12%, var(--surface)); font-weight: 680; }
+.app-shell > .sidebar .nav-item.active::before { display: none; }
+.app-shell > .sidebar .nav-item:not([aria-disabled=true]):hover { background: var(--soft); }
+.app-shell > .sidebar .side-bottom { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--stroke); }
+
+.app.app-shell > .topbar {
+  grid-area: 1 / 1 / 2 / -1;
+  --shell-header-glass: rgb(255 255 255 / 88%);
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  height: var(--shell-header-height);
+  padding: 0 24px;
+  background: var(--shell-header-glass);
+  border-color: var(--stroke);
+}
+.app-shell .topbar .logo {
+  display: flex;
+  flex: none;
+  justify-content: start;
+  gap: 11px;
+  min-width: 160px;
+  height: 44px;
+  margin: 0;
+  padding: 0 20px 0 0;
+  border-right: 1px solid var(--stroke);
+}
+.app-shell .topbar .logo-mark { flex: none; transform: none; }
+.app-shell .topbar .logo strong { display: block; font-size: 23px; letter-spacing: -.85px; color: var(--text-primary); }
+.app-shell .topbar .global-search {
+  display: inline-flex;
+  justify-content: center;
+  flex: none;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  padding: 0;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+}
+.app-shell .topbar .global-search span { display: none; }
+.app-shell .topbar .top-icon { width: 38px; height: 42px; min-width: 0; padding: 0; color: var(--blue); }
+.app-shell .topbar .top-icon::after { display: none; }
+.app-shell .topbar .profile { min-width: 0; margin: 0; padding: 0; border: 0; }
+.app-shell .topbar .avatar { color: var(--blue); background: var(--shell-selected); border: 1px solid var(--stroke); box-shadow: none; }
+
+.app.app-shell[data-theme=dark] > :is(.topbar, .sidebar) {
+  --text-primary: #ecf1fa;
+  --surface: #172234;
+  --soft: #1c2a3e;
+  --muted: #b4c1d3;
+  --stroke: #334359;
+  --blue: #9bbcff;
+  --shell-selected: #253b60;
+}
+.app.app-shell[data-theme=dark] > .topbar {
+  --shell-header-glass: rgb(23 34 52 / 92%);
+  background: var(--shell-header-glass);
+  border-color: var(--stroke);
+}
+.app.app-shell .topbar .global-search .icon { color: inherit; }
+.app.app-shell .topbar .profile { border: 0; }
+.app-shell .topbar .shell-menu-toggle, .shell-menu-backdrop { display: none; }
+
+@media (max-width: 1199px) {
+  .app.app-shell { --shell-rail-width: 220px; }
+  .app.app-shell > .topbar { gap: 10px; padding-inline: 20px; }
+}
+
+@media (max-width: 1023px) {
+  .app.app-shell { --shell-header-height: 140px; --shell-rail-width: 80px; }
+  .app.app-shell > .topbar { flex-wrap: wrap; align-content: space-between; padding: 10px 20px 12px; gap: 8px; }
+  .app-shell .topbar .logo { border: 0; }
+  .app.app-shell > .sidebar { padding: 22px 10px 14px; }
+  .app-shell > .sidebar .nav-item { justify-content: center; padding-inline: 0; }
+  .app-shell > .sidebar .nav-item > span, .shell-nav-label, .shell-organization > div { display: none; }
+}
+
+@media (max-width: 767px) {
+  .app.app-shell { grid-template-columns: 0 minmax(0, 1fr); }
+  .app.app-shell > .topbar { padding-inline: 14px; }
+  .app.app-shell .topbar .shell-menu-toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    border: 1px solid var(--stroke);
+    border-radius: 11px;
+    background: var(--surface);
+  }
+  .app-shell .topbar .logo { padding: 0; min-width: 0; }
+  .app.app-shell .topbar .global-search { width: 35px; min-width: 35px; background: transparent; border: 0; }
+  .app-shell .topbar .top-icon:not(.shell-menu-toggle) { width: 35px; }
+  .app.app-shell > .sidebar { display: none; position: fixed; left: 0; width: min(286px, 86vw); z-index: 8; }
+  .app.app-shell > .sidebar[data-open=true] { display: flex; }
+  .app-shell > .sidebar .nav-item { justify-content: start; padding-inline: 12px; }
+  .app-shell > .sidebar .nav-item > span, .shell-nav-label, .shell-organization > div { display: initial; }
+  .shell-menu-backdrop { display: block; position: fixed; inset: var(--shell-header-height) 0 0; background: rgb(6 18 36 / 45%); border: 0; z-index: 7; }
+}
+
+@media (max-width: 420px) {
+  .app-shell .topbar .logo strong { font-size: 18px; }
+  .app-shell .topbar .logo-mark { width: 25px; transform: scale(.8); }
+}
+
+@media (max-width: 360px) {
+  .app.app-shell > .topbar { column-gap: 6px; }
+  .app-shell .topbar .profile { display: none; }
+}

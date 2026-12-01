@@ -1,0 +1,87 @@
+.topbar .organization-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  flex: 1 1 620px;
+  min-width: 0;
+  max-width: 620px;
+  color: var(--text-primary);
+}
+
+.organization-scope-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.organization-scope-field > label {
+  margin-inline-start: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.organization-scope-input { position: relative; min-width: 0; }
+.organization-scope-input:has(.organization-scope-clear) select { padding-inline-end: 46px; }
+.organization-scope-field select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  color-scheme: light;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.app[data-theme='dark'] .organization-scope-field select { color-scheme: dark; }
+.organization-scope-field select:disabled { opacity: 1; color: var(--muted); }
+.organization-scope-next.icon { width: 12px; height: 12px; margin: 0 0 12px; color: var(--muted); }
+.organization-scope-note { margin: 0 0 14px; color: var(--muted); font-size: 12px; }
+.topbar .organization-scope:has(.organization-scope-reset) {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+}
+.organization-scope-clear, .organization-scope-reset {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--blue);
+}
+.organization-scope-clear {
+  position: absolute;
+  inset: 50% 20px auto auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  transform: translateY(-50%);
+}
+.organization-scope-clear .icon { width: 13px; height: 13px; }
+.organization-scope-reset { min-height: 36px; padding-inline: 4px; font-size: 11px; }
+:is(.organization-scope-clear,.organization-scope-reset):hover { background: var(--soft); }
+
+@media (max-width: 1023px) {
+  .topbar .organization-scope { order: 1; flex: 1 0 100%; max-width: none; }
+  .organization-scope-field select { height: 40px; }
+  .organization-scope-next.icon { margin-bottom: 14px; }
+  .app-shell .main :is(.detail-card, .sections-panel, .assistance-column) { top: var(--shell-header-height); }
+}
+
+@media (max-width: 560px) {
+  .topbar .organization-scope, .topbar .organization-scope:has(.organization-scope-reset) {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 5px;
+  }
+  .organization-scope-next.icon { display: none; }
+  .organization-scope-field select, .organization-scope-input:has(.organization-scope-clear) select { height: 44px; padding-inline: 4px; }
+  .organization-scope-field > label { margin-inline-start: 0; letter-spacing: 0; }
+  .organization-scope-clear, .organization-scope-reset { display: none; }
+}

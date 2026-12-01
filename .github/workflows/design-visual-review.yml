@@ -62,7 +62,9 @@ jobs:
             for kind in program-reference program-implementation; do
               url="http://127.0.0.1:4175/program-workspace-preview.html"
               if [ "$kind" = "program-implementation" ]; then
-                url="http://127.0.0.1:4173/?screen=programs"
+                # The catalog-only CI backend has no authorized bank Program.
+                # Exercise the workspace's unavailable state, not the directory.
+                url="http://127.0.0.1:4173/?screen=programs&program=00000000-0000-4000-8000-000000000001"
               fi
               "$browser" --headless=new --no-sandbox --disable-gpu \
                 --disable-dev-shm-usage --hide-scrollbars --no-first-run \
@@ -93,17 +95,25 @@ jobs:
           "$browser" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
             --no-first-run --virtual-time-budget=5000 \
             --user-data-dir="$RUNNER_TEMP/chrome-dom-program" --dump-dom \
-            "http://127.0.0.1:4173/?screen=programs" > "$RUNNER_TEMP/program-dom.html" 2>/dev/null
+            "http://127.0.0.1:4173/?screen=programs&program=00000000-0000-4000-8000-000000000001" > "$RUNNER_TEMP/program-dom.html" 2>/dev/null
           "$browser" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
             --no-first-run --virtual-time-budget=5000 \
             --user-data-dir="$RUNNER_TEMP/chrome-dom-assessment" --dump-dom \
             "http://127.0.0.1:4173/?screen=assessment" > "$RUNNER_TEMP/assessment-dom.html" 2>/dev/null
-          grep -q 'class="framework-row' "$RUNNER_TEMP/framework-dom.html"
-          grep -q 'class="detail-card"' "$RUNNER_TEMP/framework-dom.html"
-          grep -q 'program-panel-overview' "$RUNNER_TEMP/program-dom.html"
-          grep -q 'Coverage unavailable' "$RUNNER_TEMP/program-dom.html"
-          grep -q 'assessment-view-questions' "$RUNNER_TEMP/assessment-dom.html"
-          grep -q 'No authorized questions' "$RUNNER_TEMP/assessment-dom.html"
+          require_dom() {
+            local screen="$1" marker="$2"
+            if ! grep -Fq "$marker" "$RUNNER_TEMP/$screen-dom.html"; then
+              echo "::error title=$screen capture::Expected DOM marker missing: $marker"
+              return 1
+            fi
+          }
+          require_dom framework 'class="framework-row'
+          require_dom framework 'class="detail-card"'
+          require_dom program 'id="program-panel-overview"'
+          require_dom program 'Requirement outcomes'
+          require_dom program 'Compliance conclusions unavailable'
+          require_dom assessment 'class="forms-register forms-library"'
+          require_dom assessment 'Sign in to view forms and assessments available to your organization.'
           python3 - <<'PY'
           from pathlib import Path
           import struct

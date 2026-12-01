@@ -1,22 +1,45 @@
+import { V1SessionProvider, useV1Session } from './features/programs/V1Session'
 import { useEffect, useState } from 'react'
 import { DesignShell } from './shared/DesignShell'
 import type { Screen } from './shared/DesignShell'
 import { FrameworkLibrary } from './features/frameworks/FrameworkLibrary'
-import { HomeEmpty } from './features/home/HomeEmpty'
+import { V1FrameworkLibrary } from './features/frameworks/V1FrameworkLibrary'
+import { HomeWorkspace } from './features/home/HomeWorkspace'
 import { ProgramWorkspace } from './features/programs/ProgramWorkspace'
 import { readProgramId } from './features/programs/programRecord'
 import { AssessmentWorkspace } from './features/assessments/AssessmentWorkspace'
+import { VendorsWorkspace } from './features/vendors/VendorsWorkspace'
+import { scopeLevel } from './shared/organizationScope'
 
 function routeFromLocation(): { screen: Screen; programId: string | null } {
   const params = new URLSearchParams(window.location.search)
-  const value = params.get('screen')
+  const value = params.get('screen') ?? (/^#\/forms(?:\?|$)/.test(window.location.hash) ? 'assessment' : null)
   const screen: Screen = value === 'programs' || value === 'assessment' ||
-    value === 'home' ? value : 'frameworks'
+    value === 'home' || value === 'vendors' ? value : 'frameworks'
   return { screen, programId: readProgramId(window.location.search) }
 }
 
-export default function App() {
+const v1Enabled = import.meta.env.VITE_PROGRAM_BACKEND === 'v1'
+export default function App() { return v1Enabled ? <V1SessionProvider><AppContent/></V1SessionProvider> : <AppContent/> }
+function AppContent() {
+  const { context, controls } = useV1Session()
   const [route, setRoute] = useState(routeFromLocation)
+  const [formDirty, setFormDirty] = useState(false)
+  const [frameworkVisit, setFrameworkVisit] = useState(0)
+  const [formsVisit, setFormsVisit] = useState(0)
+  const [scope, setScope] = useState({ key: '', id: '' })
+  const scopeKey = context ? JSON.stringify([context.tenant.id, context.legal_entity.id, context.actor.id]) : ''
+  const hierarchy = context?.scope_hierarchy
+  const scopeNodes = hierarchy && hierarchy.current?.id === context?.legal_entity.id ? hierarchy.organization_scopes ?? [] : []
+  const selectedScope = scope.key === scopeKey ? scopeNodes.find(node => node.id === scope.id && node.filterable && scopeLevel(node)) : undefined
+  const scopeId = selectedScope?.id ?? ''
+  const scopedSurface = route.screen === 'home' ? 'Home risk and loss metrics'
+    : route.screen === 'programs' && !route.programId ? 'the Programs catalogue' : ''
+  const scopeNote = !context ? 'Sign in to load authorized organization areas.'
+    : !scopeNodes.some(node => node.filterable && scopeLevel(node)) ? 'There are no selectable organization areas for this account.'
+    : scopedSurface ? `Organization scope applies to ${scopedSurface}.`
+    : 'Organization scope applies to the Programs catalogue and Home risk and loss metrics.'
+  const scopeDescription = hierarchy?.organization_scopes_truncated ? `${scopeNote} The directory returned a partial list of areas.` : scopeNote
   useEffect(() => {
     const sync = () => setRoute(routeFromLocation())
     window.addEventListener('popstate', sync)
@@ -24,21 +47,33 @@ export default function App() {
   }, [])
 
   function navigate(screen: Screen, programId?: string) {
+    if (formDirty && !window.confirm('You have unsaved form changes. Leave without saving?')) return
+    setFormDirty(false)
+    if (screen === 'frameworks') setFrameworkVisit(visit => visit + 1)
+    if (screen === 'assessment') setFormsVisit(visit => visit + 1)
     const location = new URL(window.location.href)
+    location.hash = ''
     location.searchParams.set('screen', screen)
+    if (screen !== 'programs') location.searchParams.delete('program_search')
+    for(const key of ['form','version','group','tab','request','issue','queue','schedules','adoption_program','adoption_template','adoption_edition','vendor','vendor_view','vendor_draft'])location.searchParams.delete(key)
     if (screen === 'programs' && programId) location.searchParams.set('program', programId)
     else location.searchParams.delete('program')
     window.history.pushState(null, '', location)
     setRoute({ screen, programId: screen === 'programs' ? programId ?? null : null })
   }
 
-  return <DesignShell screen={route.screen} onNavigate={screen => navigate(screen)}>
-    {route.screen === 'home' ? <HomeEmpty browseFrameworks={() => navigate('frameworks')} />
+  return <>{controls}<DesignShell sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
+    workspaceName={context?.tenant.name} demoMode={context?.demo_mode}
+    scopeNodes={scopeNodes} scopeId={scopeId} scopeNote={scopeDescription} onScopeChange={id=>setScope({ key: scopeKey, id })}>
+    {route.screen === 'home' ? <HomeWorkspace onNavigate={screen => navigate(screen)} organizationScope={selectedScope} />
       : route.screen === 'programs'
-        ? <ProgramWorkspace programId={route.programId}
+        ? <ProgramWorkspace key={`${context?.actor.id || 'signed-out'}:${route.programId}`} programId={route.programId} organizationScopeId={scopeId}
             onSelectProgram={id => navigate('programs', id)}
+            onBackPrograms={() => navigate('programs')}
+            onOpenHome={() => navigate('home')}
             openFrameworks={() => navigate('frameworks')} />
-      : route.screen === 'assessment' ? <AssessmentWorkspace openPrograms={() => navigate('programs')} />
-      : <FrameworkLibrary />}
-  </DesignShell>
+      : route.screen === 'assessment' ? <AssessmentWorkspace key={formsVisit} onAuthoringDirty={setFormDirty} />
+      : route.screen === 'vendors' ? <VendorsWorkspace enabled={v1Enabled} key={scopeKey}/>
+      : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} onHome={()=>navigate('home')} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}
+  </DesignShell></>
 }
