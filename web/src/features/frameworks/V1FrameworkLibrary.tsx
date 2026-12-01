@@ -209,7 +209,7 @@ export function V1FrameworkLibrary({ onDirty, onHome }: { onDirty?: (dirty: bool
       <div><div className="eyebrow">FRAMEWORKS</div><h1 id="framework-library-title" tabIndex={-1}>Framework library</h1>
         <p>Choose a baseline and tailor it to the assessment scope.</p></div>
       <button className="button primary" id="framework-library-start" type="button" disabled={!selected || !context}
-        onClick={() => selected && openAdoption(selected, 'framework-library-start')}>Start adoption</button>
+        onClick={() => selected && openAdoption(selected, 'framework-library-start')}>{selected?.kind === 'template' ? 'Review starter template' : 'Start adoption'}</button>
     </header>
     <div className="framework-library-notice">
       <Icon name="info"/><p>Starter templates provide reference guidance. Review the source, edition and content rights before adopting a framework.</p>
@@ -307,9 +307,8 @@ function FrameworkDetails({ entry, count, preview, onAdopt }: EntryProps & { onA
   const facts = entry.kind === 'template' ? [
     ['Publisher', entry.record.publisher],
     ['Edition', entry.record.edition || 'To confirm'],
-    ['Requirements', preview ? String(preview.length) : 'Unavailable'],
+    ['Starter requirements', preview ? String(preview.length) : 'Unavailable'],
     ['Unique questions', preview ? String(starterQuestionCount(preview)) : 'Unavailable'],
-    ['API fixture checks', 'Unavailable'],
   ] : [
     ['Publisher', entry.record.publisher_code],
     ['Edition', entry.record.edition_code],
@@ -328,9 +327,9 @@ function FrameworkDetails({ entry, count, preview, onAdopt }: EntryProps & { onA
       </section>}
       <div className="framework-library-adopt">
         <button className="button primary" id="framework-library-adopt" type="button" onClick={onAdopt}>
-          {entry.kind === 'template' ? 'Adopt this framework' : 'Review adoption'} <Icon name="arrow"/>
+          {entry.kind === 'template' ? 'Review starter template' : 'Review adoption'} <Icon name="arrow"/>
         </button>
-        <p>The selected edition stays linked to the Program. Adoption requires independent review.</p>
+        <p>{entry.kind === 'template' ? 'Review the starter requirements and linked questions. Adoption requires independent approval.' : 'The selected edition stays linked to the Program. Adoption requires independent review.'}</p>
         {source && <a className="button" href={source} target="_blank" rel="noopener noreferrer">Open source <Icon name="external"/></a>}
         {entry.kind === 'template' && <details className="framework-library-guidance">
           <summary>Source and applicability</summary>

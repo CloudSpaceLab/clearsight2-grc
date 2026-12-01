@@ -54,7 +54,6 @@ export function StarterMonitoring({ config, reviewed, editable, onReview }: {
     <p className="fw-notice"><Icon name="info"/> Freshness policies come from the pinned questionnaire. Answers, evidence, and verification observations are reviewed separately from requirement conclusions.</p>
     <section className="fw-panel">
       <header className="fw-panel-heading"><div><h2>Smart-question policies</h2><p>{rows.length} unique questions across the pinned questionnaire revisions.</p></div>
-        <button className="button" type="button" disabled title="Fixture execution is not available in the adoption service">Test fixture checks</button>
       </header>
       <table className="fw-adoption-table" role="table">
         <thead role="rowgroup"><tr role="row"><th scope="col">Question &amp; mapped requirements</th><th scope="col">Freshness</th><th scope="col">Verification</th><th scope="col">Configure</th></tr></thead>

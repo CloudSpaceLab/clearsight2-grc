@@ -275,7 +275,11 @@ function FormsWorkspace({ onDirty }: { onDirty: (dirty: boolean) => void }) {
           </div>
             <div className="forms-register-filters">
               <label>Search questions<input value={questionQuery} type="search" onChange={event => setQuestionQuery(event.target.value)}/></label>
-              <label>Section<select value={pin?.group || ''} onChange={event => setPin({ id: form.id, version: form.version, group: event.target.value || undefined })}>
+              <label>Section<select value={pin?.group || ''} onChange={event => {
+                const nextPin = { id: form.id, version: form.version, group: event.target.value || undefined }
+                setPin(nextPin)
+                setView('Seed question library', false, nextPin)
+              }}>
                 <option value="">All sections</option>{form.sections?.map(section => <option key={section.id} value={section.id}>{section.title}</option>)}
               </select></label>
               <form onSubmit={event => {

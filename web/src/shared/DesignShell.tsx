@@ -14,11 +14,13 @@ const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
   {label:'Privacy',icon:'lock'},{label:'Reports',icon:'chart'}
 ]
 
-export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote,workspaceName}:{
+export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote,workspaceName,sessionControls}:{
   sessionName?:string;screen:Screen;onNavigate:(screen:Screen)=>void;children:ReactNode
   scopeNodes: OrganizationScopeNode[]; scopeId: string; onScopeChange: (id:string)=>void; scopeNote: string
   workspaceName?: string
+  sessionControls?: ReactNode
 }){
+  const initials = sessionName?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '—'
   const vendorLayout = screen === 'vendors'
   const [menuOpen,setMenuOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -53,9 +55,19 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
           <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
         </button>
         <button className="top-icon" type="button" disabled aria-label="Notifications unavailable"><Icon name="bell"/></button>
-        <div className="profile" title={sessionName || 'Not signed in'} role="group" aria-label={sessionName || 'Not signed in'}>
-          <div className="avatar" aria-hidden="true">{sessionName?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '—'}</div>
-        </div>
+        {sessionControls ? <details className="shell-profile-menu" onKeyDown={event=>{
+          if (event.key !== 'Escape' || !event.currentTarget.open) return
+          event.currentTarget.open = false
+          event.currentTarget.querySelector('summary')?.focus()
+          event.stopPropagation()
+        }}>
+          <summary className="profile" aria-label={`Account menu for ${sessionName}`}>
+            <span className="avatar" aria-hidden="true">{initials}</span>
+          </summary>
+          <div className="shell-profile-panel">{sessionControls}</div>
+        </details> : <div className="profile" role="group" aria-label={sessionName || 'Not signed in'}>
+          <span className="avatar" aria-hidden="true">{initials}</span>
+        </div>}
     </header>
     {menuOpen && <button className="shell-menu-backdrop" type="button" onClick={closeMenu} aria-label="Close navigation" tabIndex={-1}/>}
     <aside className="sidebar" id="primary-sidebar" ref={sidebar} data-open={menuOpen || undefined} aria-label="Main navigation">

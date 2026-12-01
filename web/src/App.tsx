@@ -62,7 +62,7 @@ function AppContent() {
     setRoute({ screen, programId: screen === 'programs' ? programId ?? null : null })
   }
 
-  return <>{controls}<DesignShell sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
+  return <>{!context && controls}<DesignShell sessionControls={context ? controls : undefined} sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
     workspaceName={context?.tenant.name}
     scopeNodes={scopeNodes} scopeId={scopeId} scopeNote={scopeDescription} onScopeChange={id=>setScope({ key: scopeKey, id })}>
     {route.screen === 'home' ? <HomeWorkspace onNavigate={screen => navigate(screen)} organizationScope={selectedScope} />

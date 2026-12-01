@@ -18,7 +18,7 @@ for label in ("Adopt this framework", "Program scope", "Review requirements", "S
 app = (frontend / "App.tsx").read_text(encoding="utf-8")
 assert "v1Enabled ? <V1FrameworkLibrary" in app, "Connected Frameworks route must use the V2.15 library"
 library = (frameworks / "V1FrameworkLibrary.tsx").read_text(encoding="utf-8")
-for marker in ("framework-library-grid", "framework-library-inspector", "Adopt this framework",
+for marker in ("framework-library-grid", "framework-library-inspector", "Review starter template", "Review adoption",
                "<FrameworkStarterWizard", "useV1Session"):
     assert marker in library, f"Missing V2.15 library feature: {marker}"
 

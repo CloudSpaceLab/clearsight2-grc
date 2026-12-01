@@ -34,11 +34,12 @@ try {
   const records = (await response.json()).items
   assert.ok(records.length)
   await page.getByRole('heading', { name: 'Service engagements', exact: true }).waitFor()
-  const session = page.getByRole('region', { name: 'Backend session' })
-  await session.getByRole('button', { name: 'Sign out' }).waitFor()
+  const session = page.getByRole('region', { name: 'Session', exact: true })
+  const accountMenu = page.getByLabel(/^Account menu for /)
+  await accountMenu.waitFor()
   const banner = page.getByRole('banner')
   const sidebar = page.getByRole('complementary', { name: 'Main navigation' })
-  const destinations = [['Home', 'home'], ['Frameworks', 'frameworks'], ['Programs', 'programs'], ['Forms & assessments', 'assessment'], ['Vendors', 'vendors']]
+  const destinations = [['Frameworks', 'frameworks'], ['Programs', 'programs'], ['Forms & assessments', 'assessment'], ['Vendors', 'vendors']]
   for (const mode of ['dark', 'light']) {
     const appearance = banner.getByRole('button', { name: 'Switch to ' + mode + ' appearance' })
     if (await appearance.isVisible()) await appearance.click()
@@ -46,9 +47,10 @@ try {
     for (const [width, height] of [[1163, 678], [768, 900], [390, 844]]) {
       await page.setViewportSize({ width, height })
       const headerSignature = async () => {
-        const [headerBox, sessionBox] = await Promise.all([banner.boundingBox(), session.boundingBox()])
+        const headerBox = await banner.boundingBox()
         assert.equal(headerBox.width, await page.evaluate(() => document.documentElement.clientWidth))
-        assert.equal(headerBox.y, sessionBox.y + sessionBox.height)
+        assert.equal(headerBox.y, 0)
+        assert.equal(await session.isVisible(), false)
         return [headerBox.height, await banner.getByRole('combobox', { name: 'Branch scope', exact: true }).boundingBox()]
       }
       const initialHeader = await headerSignature()
@@ -58,14 +60,15 @@ try {
         if (width < 768) {
           assert.equal(await sidebar.isVisible(), false)
           await menu.press('Enter')
-          await sidebar.getByRole('button', { name: 'Home', exact: true }).waitFor()
-          assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Home')
+          await sidebar.getByRole('button', { name: 'Frameworks', exact: true }).waitFor()
+          assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Frameworks')
         }
         const currentScreen = destinations.at(index - 1)[0]
         const selected = sidebar.getByRole('button', { name: currentScreen, exact: true })
         assert.equal(await selected.getAttribute('aria-current'), 'page')
         const workspace = sidebar.locator('.shell-organization')
-        assert.equal(await workspace.getByText('Demo workspace', { exact: true }).count(), 1)
+        assert.equal(await workspace.getByText('Demo workspace', { exact: true }).count(), 0)
+        assert.equal(await sidebar.getByRole('button', { name: 'Home', exact: true }).count(), 0)
         assert.equal(await sidebar.getByText('Your workspace', { exact: true }).isVisible(), width !== 768)
         await page.mouse.move(width - 8, 8)
         const sidebarSignature = await selected.evaluate(item => {
@@ -93,7 +96,7 @@ try {
   }
   await page.setViewportSize({ width: 1163, height: 678 })
   await page.getByRole('heading', { name: 'Service engagements', exact: true }).waitFor()
-  console.log('Shared sidebar, header and backend session checked across all five workspaces at desktop, tablet, and mobile widths in light and dark mode.')
+  console.log('Shared sidebar and header checked across all four workspaces at desktop, tablet, and mobile widths in light and dark mode.')
   const recordRows = page.locator('.vendor-table tbody tr')
   assert.equal(await recordRows.count(), records.length)
   assert.deepEqual(await recordRows.locator('th small').allTextContents(), records.map(row => row.relationship.service_name))
@@ -307,7 +310,6 @@ try {
           assert.equal(await ref.getByRole('heading', { name: 'Access is unavailable for this location' }).count(), 0)
           if (name === 'register') for (const [actual, reference] of anatomy) {
             const [a, r] = await Promise.all([page.locator(actual).first().boundingBox(), ref.locator(reference).first().boundingBox()])
-            a.y -= (await session.boundingBox()).height
             for (const key of ['x', 'y', 'width', 'height']) {
               assert.ok(Math.abs(a[key] - r[key]) <= 12, `${actual} ${key} at ${width}px ${mode}: app ${a[key]}, reference ${r[key]}`)
             }
@@ -321,10 +323,11 @@ try {
   console.log('Live register geometry, keyboard navigation, intake, and 108 vendor view and viewport checks passed.')
   }
   await page.goto(url())
+  await accountMenu.click()
   await session.getByRole('button', { name: 'Sign out', exact: true }).click()
   await session.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
   await page.getByText('Sign in to view vendor relationships for your legal entity.', { exact: true }).waitFor()
-  console.log('The shared session bar signs out from Vendors and restores the sign-in form.')
+  console.log('The shared account menu signs out from Vendors and restores the sign-in form.')
 } finally {
   await browser.close()
 }

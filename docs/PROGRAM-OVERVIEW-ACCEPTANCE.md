@@ -45,3 +45,9 @@ Build emits a bundle-size advisory; build and typecheck complete successfully. P
 
 ## Source-review UI refinement
 Replaced the long inline applicability expansion with a compact summary and the existing record drawer. Requirements have numbered headings, wording-state badges, source references, decision reasons and clear versioned question links. Build passed; live opening, Escape and focus return verified. Mobile drawer geometry at 390 CSS pixels has no document overflow. Light/dark rendering inspected; screenshot references are source-review-light.jpg and source-review-mobile-dark.jpg in the evidence folder.
+
+On 2 December 2026, Chief Risk Officer opened local Program 01a233ca-299c-71b4-a26d-8c9c82cf6fbc from the register on port 5174. Overview, Requirements, Assessments, Documents, Monitoring and Activity each displayed their corresponding tab panel. This is navigation evidence for the fictional approved starter Program. It does not verify the write workflows or full visual parity.
+
+In the 2 December local walkthrough the Internal Auditor opened the existing Frameworks verification Program and exercised all six workspace panels. Activity period changed to 30 days and the URL retained the selection. During initial assessment loading View schedules appeared briefly before the scoped schedule response removed it. The action now waits for schedule access or a load error. The same local Program showed no schedule action on retest. No new records were created in this walkthrough.
+
+On the existing active ISO walkthrough Program, Internal Auditor could open the workspace but could not see assessment cycles. Chief Risk Officer reopened the previously reviewed assignment 01a233df-3c88-7016-bd29-95753e28e6c7. Response history retained revision 1 as Reviewed. The linked evidence inspector opened fictional-review-5.png from that revision and rendered the stored image. This was a read-only cross-module check.

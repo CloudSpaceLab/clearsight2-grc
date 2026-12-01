@@ -163,7 +163,7 @@ export function AssessmentSchedules({ context, programId, initialOpen = false, c
           : scheduleCount === 0 ? 'No recurring assessments are scheduled.'
           : `${scheduleCount} ${scheduleCount === 1 ? 'schedule' : 'schedules'}`}</span>
       </div>}
-      {(!showEmptyState || hasScheduleAccess || error) &&
+      {(hasScheduleAccess || error) &&
         <button className="button sm" type="button" ref={scheduleButton} aria-haspopup="dialog" onClick={() => setOpen(true)}>View schedules</button>}
     </div>
     {open && <RecordDialog title={showProposal ? 'Propose a recurring assessment' : 'Recurring assessments'} closeDisabled={busy} onClose={() => {
