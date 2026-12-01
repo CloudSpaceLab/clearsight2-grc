@@ -99,3 +99,9 @@ See the dated [Vendor follow-up evidence](../.local/demo-packages/2026-11-30-ful
 Live retest on 5174: Internal Auditor opened Cedarbridge History and verified Initial round 1 and Clarification round 2 both show Submitted, with the Inconclusive decision still visible. An isolated automated reassessment test started a periodic assessment for an Active fixture and verified the completed onboarding response and decision remained stored. The live demo has no eligible engagement. The dossier still displays request rounds for the current episode only, so cross-episode visibility remains open.
 
 On 1 December 2026, the shared sidebar's Home item was hidden at the user's request. The Home route and existing breadcrumbs remain available. The Cedarbridge dossier was verified on port 5174 with the other sidebar items visible.
+
+## 1 December 2026 · Shared header alignment
+
+The signed-in Program Owner on port 5174 opened the Vendor register using the shared header. Account actions now open from the header avatar, removing the extra signed-in session strip described above. Enter opened the account panel. Escape closed it from Sign out and returned focus to the avatar. The signed-out account selector remains directly visible. The archive does not define the application's authenticated sign-out behavior. The automated shared-layout check subsequently passed on Frameworks, Programs, Forms & assessments and Vendors at 1163, 768 and 390 pixels in both light and dark modes. Home remains hidden from primary navigation as requested.
+
+The subsequent full Vendor browser regression passed the live register geometry, keyboard navigation, intake and 108 view and viewport checks. The shared account menu successfully signed out and restored the sign-in form. This suite did not include the optional isolated write branch.

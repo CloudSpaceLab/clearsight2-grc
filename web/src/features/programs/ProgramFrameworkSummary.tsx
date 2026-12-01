@@ -25,7 +25,7 @@ export function ProgramFrameworkSummary({context,programId,revision}:{context:V1
    <div className="context-row"><span className="context-icon"><Icon name="layers"/></span><div><strong>{a.configuration.requirements[0]?.form_name.replace(/ starter assessment$/,'')||a.template_code}</strong>
    <small>Framework · {a.status.toLowerCase()} adoption</small></div></div>
    {a.status !== 'REJECTED' && <a className="button" href={`?${new URLSearchParams({ screen: 'frameworks', adoption_program: programId, adoption_template: a.template_code })}`}>
-     Open saved adoption <Icon name="next"/>
+     {a.status === 'PENDING' ? 'Open pending adoption' : 'Open saved adoption'} <Icon name="next"/>
    </a>}
    {[...new Map(a.configuration.requirements.map(r=>[r.form_template_id,r])).values()].map(r=><div className="context-row" key={r.form_template_id}><span className="context-icon"><Icon name="form"/></span><div><a className="text-link" href={groupHref(r)}>{r.form_name}</a><small>Form · Version {r.form_template_version} · {r.form_status.toLowerCase()}</small></div></div>)}
    <button type="button" className="applicability-launch" onClick={()=>setSelected(a.id)} aria-haspopup="dialog"><span className="applicability-launch-icon"><Icon name="shield"/></span><span><strong>Source &amp; applicability</strong><small>{a.configuration.requirements.length} requirements · {a.configuration.respondent_scope_ids.length} respondent units</small></span><Icon name="next"/></button>

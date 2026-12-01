@@ -59,7 +59,7 @@ export function FormLibrary({ rows, loading, error, more, context, onRetry, onMo
           const active = active_version || (template.status === 'ACTIVE' ? template.version : undefined)
           return <tr key={template.id}>
             <td><button className="forms-library-name" onClick={() => onEdit(template)}><Icon name="form"/><strong>{template.name}</strong></button><small>{template.purpose}</small></td>
-            <td>{template.fields.length} questions<small>{connected} connected {connected === 1 ? 'value' : 'values'}</small></td>
+            <td>{template.fields.length} {template.fields.length === 1 ? 'question' : 'questions'}<small>{connected} connected {connected === 1 ? 'value' : 'values'}</small></td>
             <td><span className="forms-library-status" data-status={template.status}>{template.status.toLowerCase().replaceAll('_', ' ')}</span></td>
             <td><div className="forms-row-actions"><button className="button" onClick={() => onEdit(template)}>Edit</button>
               <button className="forms-quiet" onClick={() => setPreview(template)}>Preview</button>

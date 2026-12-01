@@ -121,3 +121,17 @@ The user confirmed form creation is in scope on 11 November. The [create-form pr
 4. Connect evidence and authorized review.
 5. Deliver Excel import when its provenance and backend contract are verified.
 6. Complete visual/accessibility checks and a full end-to-end live demo.
+
+On 2 December 2026, Chief Risk Officer reopened the ISO/IEC 27001 starter questionnaire at revision 3 on port 5174, switched from Privileged access review to Governance and scope, then reloaded. The URL and selected section both retained Governance and scope while keeping revision 3. No answer or assignment was written in this check.
+
+### 2 December 2026 · Local assignment through independent review
+
+Program Owner used Forms library → Assign from ISO/IEC 27001:2022 starter assessment. The app selected approved revision 3 despite a newer draft. Chief Risk Officer could not create the assignment. Program Owner created Local Forms verification · 2 December 2026 in fictional Program 01a1f863-7030-7048-a22a-6f6ebe3a6268 for Evidence Respondent, due 16 December, with Chief Risk Officer as independent reviewer. Assignment 01a233df-3c88-7016-bd29-95753e28e6c7 persisted. Evidence Respondent saved ten answers and verified them after reload. The app blocked submission until all five evidence fields were populated with clearly marked fictional PNGs. Submission produced response revision 1. Chief Risk Officer recorded 15 Reviewed outcomes and an overall rationale. Reload verified Reviewed, form revision 3, response revision 1 and retained attachments. Local port 5174 only.
+
+### 2 December 2026 · Form authoring walkthrough
+
+Chief Risk Officer created Local form authoring verification with one required short answer. The preview focused the missing answer and accepted a completed practice answer without submission. Saved revision 1, reopened it from Forms, and verified the question wording. Submission produced pending revision 2 and approval was disabled for the author. Internal Auditor opened the same form, approved and activated it, and returned to the register. The app showed approved and active revision 3 and enabled Assign. No assignment was issued for this form. Corrected singular question counts in the register and transition dialog.
+
+V2.15 builder comparison on 2 December 2026: the archived saved builder uses an Edit form breadcrumb and the form name as its heading. The local saved revision previously showed Create form in both places. Updated those labels and verified the corrected heading and breadcrumb on the active local verification form. The archived builder has inline guidance, Rules and Settings controls that still require state and interaction comparisons.
+
+Added the archived builder's inline question guidance to the simple editor and respondent preview using the existing question description field. In the local browser, Internal Auditor created the fictional Local guidance comparison form, previewed its guidance, saved revision 1, and reopened the form from the library. The guidance persisted. Build and 12 simple-form checks passed.

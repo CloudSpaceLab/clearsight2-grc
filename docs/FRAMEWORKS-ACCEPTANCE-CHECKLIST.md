@@ -205,3 +205,15 @@ The official NIST CSF 2.0 reference tool provides machine-readable Core content:
 3. Derive and review an adoption prototype, if changes are needed, before app implementation.
 4. Connect Program adoption and independent review, followed by requirement mappings and questionnaire integration where supported.
 5. Address edition updates, source publication and regulator administration only after their contracts and authorization are confirmed.
+
+## 1 December 2026 · V2.15 Frameworks comparison
+
+Compared the archived framework-library entry and adoption route with the local signed-in Program Owner on port 5174. The library has the reference heading, card list and selected-record inspector. The app adds catalog filters and displays the authorized v1 records. The starter wizard has the reference step strip, Program scope, requirement review, preview rail and linked questionnaire section. The signed-in app uses the shared account menu and the existing navigation.
+
+Changed the library to label starter actions Review starter template and identify starter requirements explicitly. Removed the inspector's unavailable API fixture metric. Published-edition actions retain their own labels and route.
+
+Browser checks covered the light library, light and dark adoption, keyboard entry to the wizard, and focused validation when proceeding with unreviewed requirements. The app had no horizontal overflow at viewport widths 1440, 768 and 390. The reference adoption route also had no horizontal overflow in light mode at those widths. The frontend build and 15 focused Frameworks checks passed. No records were changed. A seeded requirement in the starter pack still displays DEMO in its stored title. End-to-end published adoption, independent approval, remaining wizard states and full screenshot parity are open.
+
+### 1 December 2026 · Local starter adoption handoff
+
+Program Owner exercised requirement review, kept the remaining defaults, reviewed the monitoring policies, and reached People & review. Saved the draft in the tab, reloaded the library, and reopened it from the same ISO/IEC 27001 starter. Created PostgreSQL Program 01a233ca-299c-71b4-a26d-8c9c82cf6fbc for fictional verification, selected Technology, and submitted the adoption with linked questionnaire revision 3. The wizard showed Awaiting independent review and disabled resubmission. Chief Risk Officer reopened the pending record from Program Requirements under Source & Program settings and reached the approval confirmation. After explicit authorization, Chief Risk Officer approved this fictional local adoption with the recorded rationale that the pinned framework, reviewed requirements and Technology scope were verified. The UI confirmed Starter adoption approved. Reloading the saved adoption route as Chief Risk Officer still showed Approved adoption and questionnaire revision 3. This verifies starter adoption only. The pending link now says Open pending adoption.
