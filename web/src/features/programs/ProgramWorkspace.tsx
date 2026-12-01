@@ -10,7 +10,6 @@ import { ProgramOverview } from './OverviewPanel'
 import type { OverviewTarget } from './OverviewPanel'
 import { useOverviewData } from './useOverviewData'
 import { ProgramWorkspaceHeader } from './ProgramWorkspaceHeader'
-import { ProgramCopilot } from './ProgramCopilot'
 import { ProgramResponseHistory } from './ProgramResponseHistory'
 import { AdoptedAssessmentDialog } from './AdoptedAssessmentDialog'
 import { ProgramLinkedDocuments } from './ProgramLinkedDocuments'
@@ -40,7 +39,6 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
   const connected=import.meta.env.VITE_PROGRAM_BACKEND==='v1' && !!context
   const activityExportRef=useRef<(()=>void)|null>(null)
   const [workflowAction,setWorkflowAction]=useState<'assessment'|'issue'|'document'|null>(null)
-  const [showCopilot,setShowCopilot]=useState(false)
   const [showMention,setShowMention]=useState(false)
   const [showAssignment,setShowAssignment]=useState(false)
   const [assignmentNotice,setAssignmentNotice]=useState('')
@@ -60,7 +58,6 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
     updateSection(next)
     setTarget(null)
     setWorkflowAction(null)
-    setShowCopilot(false)
     setAssignmentNotice('')
     if(next==='Overview')overviewData.retry()
     const url=new URL(window.location.href)
@@ -81,7 +78,7 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
     return {section:tab as OverviewTarget['section'],requestId:params.get('request')||undefined,issueId:params.get('issue')||undefined,submissionId:params.get('submission')||undefined,scheduleId:params.get('schedule')||undefined,queue:params.get('queue')==='documents'?'documents':undefined,schedules:params.get('schedules')==='true',responseHistory:tab==='Assessment'&&params.get('response_history')==='true'}
   }
   const [target,setTarget]=useState<OverviewTarget|null>(readTarget)
-  useEffect(()=>{const sync=()=>{updateSection(readSection());setTarget(readTarget());setWorkflowAction(null);setShowCopilot(false);setShowMention(false);setShowAssignment(false);setAssignmentNotice('');setPeriod(readPeriod())};window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[])
+  useEffect(()=>{const sync=()=>{updateSection(readSection());setTarget(readTarget());setWorkflowAction(null);setShowMention(false);setShowAssignment(false);setAssignmentNotice('');setPeriod(readPeriod())};window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[])
 
   const overviewData=useOverviewData(context,record?.id??null,record?.source_revision??'')
   const canStartAssessment = !!context && connected && record?.status === 'ACTIVE' &&
@@ -100,8 +97,7 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
     focusSection(next.section)
   }
   const issues=useProgramIssues(record?.id ?? null,record?.source_revision ?? null,
-    !!record && (section==='Issues' || showCopilot))
-  const copilotIssue = issues.result.status === 'ready' ? issues.result.page.items[0] : undefined
+    !!record && section==='Issues')
   const evidenceByRequirement = new Map(overviewData.workspace?.requirement_reviews?.map(review =>
     [review.id, requirementEvidenceLabels[review.outcome]]))
   const conclusionsByRequirement = new Map(overviewData.conclusions?.map(source => [source.requirement_id, source]))
@@ -179,10 +175,6 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
   function assignRespondent() {
     setShowAssignment(true)
   }
-  function closeCopilot() {
-    setShowCopilot(false)
-    requestAnimationFrame(()=>document.getElementById('program-copilot-trigger')?.focus())
-  }
   function attachDocument() {
     if (section !== 'Documents') openSection('Documents')
     setWorkflowAction('document')
@@ -210,14 +202,7 @@ export function ProgramWorkspace({openFrameworks,programId,onSelectProgram,onBac
       actor={context?.actor} canAssign={canStartAssessment}
       onHome={onOpenHome} onBack={onBackPrograms} onAssessment={()=>openSection('Assessment')}
       onHistory={()=>openOverviewTarget({section:'Assessment',responseHistory:true})}
-      onAssign={assignRespondent} onCopilot={()=>showCopilot ? closeCopilot() : setShowCopilot(true)}
-      copilotOpen={showCopilot} onMention={()=>setShowMention(true)}
-      copilotPanel={showCopilot && record && <ProgramCopilot key={overviewData.key} name={record.name}
-        organization={overviewData.aggregate ? context?.legal_entity.name : undefined}
-        workspace={overviewData.workspace} loading={overviewData.loading} onClose={closeCopilot}
-        issue={copilotIssue && {title:copilotIssue.title,open:()=>openOverviewTarget({section:'Issues',issueId:copilotIssue.id})}}
-        onProgram={()=>openSection('Overview')} onRequirements={()=>openSection('Requirements')}
-        onDocuments={()=>openOverviewTarget({section:'Documents',queue:'documents'})}/>}/>
+      onAssign={assignRespondent} onMention={()=>setShowMention(true)}/>
     {showMention && record && <RecordDialog title="Mention a colleague" onClose={()=>setShowMention(false)}>
       <label className="program-field">Source record<input readOnly value={`Program · ${record.name}`}/></label>
       <label className="program-field">Mention<select disabled><option>Colleague selection unavailable</option></select></label>
