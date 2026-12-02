@@ -50,12 +50,15 @@ function pinnedForm(): FormPin | undefined {
 
 export function AssessmentWorkspace({ onAuthoringDirty }: { onAuthoringDirty: (dirty: boolean) => void }) {
   const { context } = useV1Session()
+  const [reviewPin] = useState(() => new URLSearchParams(location.search).get('return_to_work') === 'review' ? pinnedForm() : undefined)
   useEffect(() => {
     const previous = document.title
     document.title = 'ClearSight 2 — Forms & assessments'
     return () => { document.title = previous }
   }, [])
   const scope = JSON.stringify([context?.tenant.id, context?.legal_entity.id, context?.actor.id])
+  if (reviewPin) return <FormAuthoring key={scope} initialForm={reviewPin} backLabel="Awaiting my review"
+    onDirty={onAuthoringDirty} onBack={() => location.assign('?screen=work&work_lane=review')}/>
   return <FormsWorkspace key={scope} onDirty={onAuthoringDirty}/>
 }
 

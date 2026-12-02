@@ -28,7 +28,8 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
   const { vendor, relationship: relationship } = engagement
   const id = relationship.id
   const base = vendorPath(id)
-  const current = useVendorRead<CurrentAssessment>(base + '/assessments/current')
+  const pinnedAssessment = view === 'assessment' ? new URLSearchParams(window.location.search).get('vendor_assessment') : null
+  const current = useVendorRead<CurrentAssessment>(pinnedAssessment ? assessmentPath(pinnedAssessment) : base + '/assessments/current')
   const isDossier = view === 'dossier'
   const isOverview = !view || view === 'engagement'
   const requestedTab = new URLSearchParams(window.location.search).get('tab')
@@ -41,9 +42,10 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
   const [captureLink, setCaptureLink] = useState('')
   const changed = (message: string) => { setAssessmentNotice(message); current.retry(); setAssessmentRevision(n => n + 1) }
   const found = current.data?.assessment
-  const assessment = found?.relationship_id === id && found.tenant_id === relationship.tenant_id && found.legal_entity_id === context.legal_entity.id ? found : undefined
+  const assessment = found?.relationship_id === id && found.tenant_id === relationship.tenant_id && found.legal_entity_id === context.legal_entity.id &&
+    (!pinnedAssessment || found.id === pinnedAssessment) ? found : undefined
   const currentError = found && !assessment ? new Error('The assessment does not belong to this service.') : current.error
-  const noAssessment = currentError instanceof V1Error && currentError.status === 404
+  const noAssessment = !pinnedAssessment && currentError instanceof V1Error && currentError.status === 404
   const read = useVendorRead<AssessmentReview>(assessment && needsReview ? assessmentPath(assessment.id) : undefined, assessmentRevision)
   const detail = read.data?.assessment.id === assessment?.id && read.data?.assessment.relationship_id === id ? read.data : undefined
   const activation = useVendorRead<Activation>(base + '/activation')
@@ -150,7 +152,7 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
       {view === 'assessment' && <><VendorReadState {...current} error={noAssessment ? undefined : currentError}/>
         {assessment && <VendorReadState {...read} error={read.data && !detail ? new Error('The assessment response does not match this service.') : read.error}/>}</>}
       {captureLink && <VendorCaptureLink url={captureLink} dismiss={() => setCaptureLink('')}/>}
-      {view === 'assessment' && (assessment || noAssessment) && <AssessmentActions key={assessment?.id || 'new'} detail={detail} assessment={assessment} setup={current.data?.setup} engagement={engagement} changed={changed} onCaptureLink={setCaptureLink} isOwner={owner === context.actor.id}/>}
+      {view === 'assessment' && (assessment || noAssessment) && <AssessmentActions key={assessment?.id || 'new'} detail={detail} assessment={assessment} setup={current.data?.setup} engagement={engagement} changed={changed} onCaptureLink={setCaptureLink} isOwner={owner === context.actor.id} actorId={context.actor.id}/>}
       {(view === 'documents' || detail) && requestDocuments}
       {view === 'documents' && <VendorDocumentInventory relationshipId={id}/>}
     </>}
@@ -179,17 +181,19 @@ function OtherServices({ vendor, id, context, url }: { vendor: Engagement['vendo
 function VendorRequests({ id, entity, actor, owner, url }: { id: string; entity: string; actor: string; owner: string; url: VendorURL }) {
   const [formCursor, setFormCursor] = useState('')
   const [workCursor, setWorkCursor] = useState('')
-  const [selectedWork, selectWork] = useState('')
+  const [selectedWork, selectWork] = useState(() => new URLSearchParams(window.location.search).get('vendor_work') || '')
   const [notice, setNotice] = useState('')
   const [captureLink, setCaptureLink] = useState('')
   const forms = useVendorRead<Page<SupplierRequest>>(vendorPath(id) + '/forms?' + new URLSearchParams({ limit: '25', cursor: formCursor }))
   const work = useVendorRead<Page<VendorWork>>('/api/v1/vendor-work?' + new URLSearchParams({ relationship_id: id, limit: '25', cursor: workCursor }))
   const assignments = (forms.data?.items ?? []).filter(row => row.relationship_id === id)
   const workRows = (work.data?.items ?? []).filter(row => row.relationship_id === id)
-  const selected = workRows.find(row => row.id === selectedWork)
-  function refresh(message: string) { setNotice(message); work.retry(); forms.retry() }
+  const focus = useVendorRead<VendorWork>(selectedWork ? '/api/v1/vendor-work/' + encodeURIComponent(selectedWork) : undefined)
+  const selected = focus.data?.id === selectedWork && focus.data.relationship_id === id ? focus.data : undefined
+  function refresh(message: string) { setNotice(message); work.retry(); forms.retry(); focus.retry() }
   return <>
     {notice && <p role="status" className="vendor-notice">{notice}</p>}
+    {selectedWork && <VendorReadState {...focus} error={focus.data && !selected ? new Error('This request is unavailable for the selected engagement.') : focus.error}/>}
     {captureLink && <VendorCaptureLink url={captureLink} dismiss={() => setCaptureLink('')}/>}
     {owner === actor && <PrepareVendorWork id={id} entity={entity} onSaved={refresh}/>}
     <VendorPanel title="Named assessment assignments" description="Questionnaires and response states recorded for this service."><VendorReadState {...forms}/>

@@ -14,6 +14,8 @@ export type Engagement = {
 export type Assessment = {
   id: string; relationship_id: string; tenant_id: string; legal_entity_id: string; status: string
   review_kind: string; review_due_at: string; form_template_id: string; form_template_version: number
+  require_coordinator_handoff?: boolean; handoff_submission_id?: string; submission_id?: string
+  coordinator_received_at?: string; coordinator_forwarded_at?: string; started_by_principal_id?: string
   conclusion?: string; conclusion_rationale?: string; version: number
   started_at?: string; review_started_at?: string; completed_at?: string; cancelled_at?: string
 }

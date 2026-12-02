@@ -6,8 +6,9 @@ import { OrganizationScopeBar } from './OrganizationScopeBar'
 import type { OrganizationScopeNode } from './organizationScope'
 import './DesignShell.css'
 
-export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors'
+export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors' | 'work'
 const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
+  {label:'Work & Approvals',icon:'check',screen:'work'},
   {label:'Frameworks',icon:'layers',screen:'frameworks'},
   {label:'Programs',icon:'grid',screen:'programs'},{label:'Forms & assessments',icon:'form',screen:'assessment'},
   {label:'Vendors',icon:'users',screen:'vendors'},{label:'Risk & Losses',icon:'shield'},
