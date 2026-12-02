@@ -49,7 +49,9 @@ export function V1FrameworkLibrary({ onDirty, onHome }: { onDirty?: (dirty: bool
     const program = query.get('adoption_program')
     const template = query.get('adoption_template')
     const edition = query.get('adoption_edition')
-    return program && (template || edition) && /^[0-9a-f-]{36}$/i.test(program) ? { program, template, edition } : undefined
+    const adoptionId = query.get('adoption_id')
+    const adoptionVersion = Number(query.get('adoption_version'))
+    return program && (template || edition) && /^[0-9a-f-]{36}$/i.test(program) ? { program, template, edition, adoptionId, adoptionVersion } : undefined
   })
   const [savedEdition, setSavedEdition] = useState<Edition | null>()
   const [retry, setRetry] = useState(0)
@@ -65,10 +67,11 @@ export function V1FrameworkLibrary({ onDirty, onHome }: { onDirty?: (dirty: bool
     const controller = new AbortController()
     const { program, edition } = savedTarget
     void v1<{ program: { id: string; legal_entity_id: string; jurisdiction?: string }; framework_adoptions?: {
-      edition_id: string; publisher_code: string; framework_code: string; edition_code: string; status: string
+      id: string; edition_id: string; publisher_code: string; framework_code: string; edition_code: string; status: string
     }[] }>(scoped(`/api/v1/programs/${encodeURIComponent(program)}`, context), { signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return
-      const entry = result.framework_adoptions?.find(item => item.edition_id === edition && item.status !== 'REJECTED')
+      const entry = result.framework_adoptions?.find(item => item.edition_id === edition &&
+        (savedTarget.adoptionId ? item.id === savedTarget.adoptionId : item.status !== 'REJECTED'))
       if (!entry || result.program.id !== program || result.program.legal_entity_id !== context.legal_entity.id) {
         setSavedEdition(null)
         return
@@ -172,6 +175,9 @@ export function V1FrameworkLibrary({ onDirty, onHome }: { onDirty?: (dirty: bool
       url.searchParams.delete('adoption_program')
       url.searchParams.delete('adoption_template')
       url.searchParams.delete('adoption_edition')
+      url.searchParams.delete('adoption_id')
+      url.searchParams.delete('adoption_version')
+      url.searchParams.delete('return_to_work')
       window.history.replaceState(null, '', url)
       setSavedTarget(undefined)
     }
@@ -183,14 +189,16 @@ export function V1FrameworkLibrary({ onDirty, onHome }: { onDirty?: (dirty: bool
     })
   }
   if (savedTarget && context) {
+    const reviewBack = () => savedTarget.adoptionId ? window.location.assign('?screen=work&work_lane=review') : back()
     if (savedTarget.edition) return savedEdition
       ? <FrameworkAdoption context={context} edition={editions.items.find(item => item.id === savedEdition.id) ?? savedEdition}
-        programId={savedTarget.program} onBack={back}/>
+        programId={savedTarget.program} adoptionId={savedTarget.adoptionId || undefined} adoptionVersion={savedTarget.adoptionVersion} onBack={reviewBack}/>
       : <div role="status"><p>{savedEdition === undefined ? 'Loading saved published adoption…' : 'This published adoption is unavailable.'}</p>
         <button className="button" type="button" onClick={back}>Framework library</button></div>
     const saved = templates.items.find(item => item.code === savedTarget.template)
     if (saved) return <FrameworkStarterWizard context={context} template={saved} existingProgramId={savedTarget.program}
-      onDirty={onDirty} onBack={back} onHome={onHome}/>
+      reviewAdoptionId={savedTarget.adoptionId || undefined} reviewAdoptionVersion={savedTarget.adoptionVersion}
+      onDirty={onDirty} onBack={reviewBack} onHome={onHome}/>
     return <div role="status"><p>{templates.loading ? 'Loading adoption source…' : 'This adoption source is unavailable.'}</p>
       <button className="button" type="button" onClick={back}>Framework library</button></div>
   }

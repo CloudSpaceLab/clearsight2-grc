@@ -14,6 +14,30 @@ export function ConnectedProgramWorkflows({programId,section,action,activityExpo
   const [requests,setRequests]=useState<RequestRecord[]>([]),[templates,setTemplates]=useState<Template[]>([])
   const [workspace,setWorkspace]=useState<AssessmentWorkspace|null>(null)
   const [selected,setSelected]=useState(() => target?.requestId || new URLSearchParams(window.location.search).get('request') || ''),[error,setError]=useState(''),[message,setMessage]=useState(''),[loading,setLoading]=useState(true)
+  const [focusedRequest, setFocusedRequest] = useState<RequestRecord>()
+  const [focusLoading, setFocusLoading] = useState(false)
+  const [focusRefresh, setFocusRefresh] = useState(0)
+  const workParams = new URLSearchParams(window.location.search)
+  const workLane = workParams.get('return_to_work')
+  const workRequest = workLane === 'assigned' || workLane === 'review' ? workParams.get('request') : null
+  useEffect(() => {
+    setFocusedRequest(undefined)
+    if (!context || section !== 'Assessment' || !workRequest) {
+      setFocusLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    setFocusLoading(true)
+    void v1<RequestRecord>(scoped('/api/v1/evidence/requests/' + encodeURIComponent(workRequest), context), { signal: controller.signal })
+      .then(record => {
+        if (!controller.signal.aborted && record.id === workRequest && record.subject_type === 'PROGRAM' &&
+            record.subject_id === programId && (workLane === 'review' ? record.known_facts?.reviewer === context.actor.id :
+              record.recipient?.principal_id === context.actor.id)) setFocusedRequest(record)
+      }).catch(() => {}).finally(() => {
+        if (!controller.signal.aborted) setFocusLoading(false)
+      })
+    return () => controller.abort()
+  }, [context, programId, section, workLane, workRequest, focusRefresh])
   async function refresh(){
     if(!context||section==='Issues'||section==='Activity')return
     setLoading(true);setError('')
@@ -28,6 +52,7 @@ export function ConnectedProgramWorkflows({programId,section,action,activityExpo
   }
   useEffect(()=>{void refresh()},[programId,context?.actor.id,section])
   async function refreshAfterChange() {
+    if (workRequest) setFocusRefresh(value => value + 1)
     await refresh()
     if (section === 'Documents') onDocumentsChanged()
   }
@@ -39,7 +64,7 @@ export function ConnectedProgramWorkflows({programId,section,action,activityExpo
     {error&&<p className="program-context-empty" role="alert">{error}</p>}{message&&<p className="program-context-empty" role="status">{message}</p>}
     {workspace?.limited&&<p className="program-context-empty" role="status">Showing the latest 100 requests for this Program. Overview totals include all authorized records.</p>}
     {loading&&<p className="program-context-empty" role="status">Loading authorized records…</p>}
-    <V1Responses loading={loading} openSchedules={target?.schedules} initialDocumentQueue={target?.queue==='documents'} context={context} programId={programId} requests={requests} activities={workspace?.activities||[]} activitiesLimited={workspace?.activities_limited||false} onOpenAssessment={id=>{setSelected(id);onOpenAssessment(id)}} templates={templates} selected={selected} onSelect={setSelected} section={section==='Documents'?'Documents':'Assessment'} activityExportRef={activityExportRef} onRefresh={refreshAfterChange} onMessage={setMessage} openDocument={action==='document'} onDocumentHandled={onActionDone}/>
+    <V1Responses loading={loading || focusLoading} openSchedules={target?.schedules} initialDocumentQueue={target?.queue==='documents'} context={context} programId={programId} requests={focusedRequest && !requests.some(record => record.id === focusedRequest.id) ? [...requests, focusedRequest] : requests} activities={workspace?.activities||[]} activitiesLimited={workspace?.activities_limited||false} onOpenAssessment={id=>{setSelected(id);onOpenAssessment(id)}} templates={templates} selected={selected} onSelect={setSelected} section={section==='Documents'?'Documents':'Assessment'} activityExportRef={activityExportRef} onRefresh={refreshAfterChange} onMessage={setMessage} openDocument={action==='document'} onDocumentHandled={onActionDone}/>
     {action==='assessment'&&<AdoptedAssessmentDialog context={context} programId={programId} templates={templates} onClose={onActionDone} onCreated={async record=>{setSelected(record.id);setMessage('Assessment created for the assigned respondent.');onActionDone();await refresh();onCreated()}}/>}
   </>
 }

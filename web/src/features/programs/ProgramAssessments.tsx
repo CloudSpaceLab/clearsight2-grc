@@ -36,8 +36,11 @@ type Props = {
 }
 
 export function ProgramAssessments({ context, programId, requests, reviews, reviewState, templates, selected, openSchedules, loading, onSelect, onChanged, onMessage }: Props) {
-  const assessmentRequests = latestRequests(requests.filter(record => !isSupportingDocumentRequest(record)))
-  const record = selected ? assessmentRequests.find(item => item.id === selected) : assessmentRequests[0]
+  const eligibleRequests = requests.filter(record => !isSupportingDocumentRequest(record))
+  const assessmentRequests = latestRequests(eligibleRequests)
+  const params = new URLSearchParams(window.location.search)
+  const fromWork = ['assigned', 'review'].includes(params.get('return_to_work') || '') && params.get('request') === selected
+  const record = selected ? (fromWork ? eligibleRequests : assessmentRequests).find(item => item.id === selected) : assessmentRequests[0]
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [responsibility, setResponsibility] = useState<'all' | 'mine' | 'review'>('all')
@@ -122,7 +125,9 @@ function AssessmentDetail({ context, programId, record, headingRef, status, revi
   onChanged: () => Promise<void>
   onMessage: (message: string) => void
 }) {
-  const [mode, setMode] = useState<(typeof tabs)[number][0]>(new URLSearchParams(window.location.search).has('submission') ? 'history' : openSchedules ? 'config' : 'questions')
+  const route = new URLSearchParams(window.location.search)
+  const pinnedSubmission = route.get('return_to_work') === 'review' && route.get('request') === record.id ? route.get('submission') : null
+  const [mode, setMode] = useState<(typeof tabs)[number][0]>(route.has('submission') && !pinnedSubmission ? 'history' : openSchedules ? 'config' : 'questions')
   const detailTabs = useWorkspaceTabs(['questions', 'config', 'history'] as const, mode, setMode)
   const id = useId()
   const [state, setState] = useState<{ page: AssessmentHistory; revision?: AssessmentHistory }>()
@@ -140,13 +145,13 @@ function AssessmentDetail({ context, programId, record, headingRef, status, revi
       if (!active) return
       setState({ page })
       if (!page.revisions[0]) return
-      const revision = await v1<AssessmentHistory>(path + '&submission_id=' + encodeURIComponent(page.revisions[0].id))
+      const revision = await v1<AssessmentHistory>(path + '&submission_id=' + encodeURIComponent(pinnedSubmission || page.revisions[0].id))
       if (active) setState({ page, revision })
     }).catch(e => {
       if (active) setLoadError(e instanceof Error ? e.message : 'Response history could not be loaded.')
     })
     return () => { active = false }
-  }, [path, record.status, record.version, review?.id, reload])
+  }, [path, pinnedSubmission, record.status, record.version, review?.id, reload])
 
   async function changed() {
     await onChanged()

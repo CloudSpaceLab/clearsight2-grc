@@ -52,6 +52,7 @@ function StartAssessment({ engagement, previous, changed }: { engagement: Engage
     if (!selected || !due || Date.parse(due) <= Date.now()) throw Error('Choose an active form and a future review deadline.')
     return {
       relationship_version: relationship.version, form_template_id: selected.id, form_template_version: selected.version, review_due_at: due,
+      require_coordinator_handoff: values.get('coordinator_handoff') === 'on',
       ...(reassessment ? { review_kind: String(values.get('kind')), source_trigger: String(values.get('reference')).trim(), scope_kind: 'FULL' }
         : previous ? { review_kind: 'ONBOARDING', restart_assessment_id: previous.id } : {}),
     }
@@ -64,18 +65,22 @@ function StartAssessment({ engagement, previous, changed }: { engagement: Engage
         <label>Review deadline<input type="date" name="due" required/></label>
         {reassessment && <><label>Review type<select name="kind"><option value="PERIODIC">Periodic</option><option value="TRIGGERED">Triggered</option></select></label><label>Review reference<input name="reference" required/></label></>}
       </div>
+      <label className="vendor-checkboxes"><input type="checkbox" name="coordinator_handoff" defaultChecked/> Require coordinator receipt before independent review</label>
     </VendorCommandForm> : <p>No active questionnaire was found on the first page. <a href="?screen=assessment">Open Forms</a> to review the form library.</p>)}
   </VendorPanel>
 }
 
-export function AssessmentActions({ assessment, detail, setup, engagement, changed, onCaptureLink, isOwner }: {
+export function AssessmentActions({ assessment, detail, setup, engagement, changed, onCaptureLink, isOwner, actorId }: {
   assessment?: Assessment; detail?: AssessmentReview; setup?: CurrentAssessment['setup']; engagement: Engagement; changed: (message: string) => void; onCaptureLink: (url: string) => void
-  isOwner: boolean
+  isOwner: boolean; actorId: string
 }) {
   if (!assessment) return <StartAssessment engagement={engagement} changed={changed}/>
   const base = assessmentPath(assessment.id)
   const expected = { expected_version: assessment.version }
   const status = assessment.status
+  const hasReceipt = assessment.handoff_submission_id === assessment.submission_id && !!assessment.coordinator_received_at
+  const forwarded = hasReceipt && !!assessment.coordinator_forwarded_at
+  const isCoordinator = assessment.started_by_principal_id === actorId
   const canReassess = ['ACTIVE', 'RESTRICTED', 'SUSPENDED'].includes(engagement.relationship.status)
   const clarificationFields = (detail?.answers ?? []).filter(answer => answer.visibility === 'VISIBLE')
   return <>
@@ -98,7 +103,16 @@ export function AssessmentActions({ assessment, detail, setup, engagement, chang
         <div className="vendor-fields"><label>Supplier email<input name="audience" type="email" required/></label><label>Link expiry in minutes<input name="ttl" type="number" min="1" defaultValue="1440" required/></label></div>
       </VendorCommandForm>}
       {detail?.response && <p>Response submitted {date(detail.response.submitted_at)}</p>}
-      {status === 'SUBMITTED' && <VendorCommandForm action="Start independent review" endpoint={base + '/review/start'} build={() => expected} onSaved={changed} success="Independent review started."/>}
+      {status === 'SUBMITTED' && assessment.require_coordinator_handoff && <>
+        {hasReceipt && <p>Coordinator receipt recorded {date(assessment.coordinator_received_at)}.</p>}
+        {forwarded && <p>Forwarded for independent review {date(assessment.coordinator_forwarded_at)}.</p>}
+        {!forwarded && !isCoordinator && <p>The coordinator must forward this response before independent review can start.</p>}
+        {!forwarded && isCoordinator && detail?.response && <VendorCommandForm action={hasReceipt ? 'Forward for independent review' : 'Record coordinator receipt'}
+          endpoint={base + '/coordinator-handoff'} build={() => ({ ...expected, action: hasReceipt ? 'forward' : 'receive' })}
+          onSaved={changed} success={hasReceipt ? 'Response forwarded for independent review.' : 'Coordinator receipt recorded.'}/>}
+      </>}
+      {status === 'SUBMITTED' && (!assessment.require_coordinator_handoff || forwarded && !isCoordinator) &&
+        <VendorCommandForm action="Start independent review" endpoint={base + '/review/start'} build={() => expected} onSaved={changed} success="Independent review started."/>}
     </VendorPanel>
     {detail?.response && <VendorPanel title="Submitted answers">
       {(detail.answers ?? []).length ? <dl className="vendor-facts">{detail.answers?.map(answer => <div key={answer.field_id}>

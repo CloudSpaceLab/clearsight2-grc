@@ -39,9 +39,12 @@ const actionReceipt: Record<Action, string> = {
   approve: 'Starter adoption approved.', reject: 'Adoption rejected.', create: 'Program draft created. Choose its participating teams to continue.',
 }
 
-export function FrameworkStarterWizard({ context, template, existingProgramId, onBack, onHome, onDirty }: {
-  context: V1Context; template: ReferenceTemplate; existingProgramId?: string; onBack: () => void; onHome: () => void; onDirty?: (dirty: boolean) => void
+export function FrameworkStarterWizard({ context, template, existingProgramId, reviewAdoptionId, reviewAdoptionVersion, onBack, onHome, onDirty }: {
+  context: V1Context; template: ReferenceTemplate; existingProgramId?: string; reviewAdoptionId?: string; reviewAdoptionVersion?: number
+  onBack: () => void; onHome: () => void; onDirty?: (dirty: boolean) => void
 }) {
+  const matchingAdoption = (item: StarterAdoption) => item.template_code === template.code &&
+    (reviewAdoptionId ? item.id === reviewAdoptionId : item.status !== 'REJECTED')
   const scope = `${context.tenant.id}:${context.legal_entity.id}:${context.actor.id}:${template.code}`
   const draftKey = `clearsight:framework-adoption:${scope}`
   const [restored] = useState(() => existingProgramId ? undefined : readNewAdoption(draftKey))
@@ -148,8 +151,11 @@ export function FrameworkStarterWizard({ context, template, existingProgramId, o
             operations.program_id !== programId || operations.program_version !== record.program.version) {
           throw Error('The Program changed. Reload before continuing.')
         }
-        const saved = record.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+        const saved = record.framework_adoptions?.find(matchingAdoption)
         if (existingProgramId && !saved) throw Error('This Program has no saved adoption for the selected framework.')
+        if (reviewAdoptionId && saved?.status === 'PENDING' && saved.version !== reviewAdoptionVersion) {
+          throw Error('This adoption proposal changed. Reopen it from Work & Approvals.')
+        }
         if (!existingProgramId && saved && ['PENDING', 'ACTIVE'].includes(saved.status)) {
           writeNewAdoption(draftKey)
           setLocalSaved(false)
@@ -201,7 +207,7 @@ export function FrameworkStarterWizard({ context, template, existingProgramId, o
     return () => { clearTimeout(timer); controller.abort() }
   }, [programId, scope, context.scope_hierarchy, path, step, choosingTarget, directoryQuery])
 
-  const adoption = aggregate?.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+  const adoption = aggregate?.framework_adoptions?.find(matchingAdoption)
   const locked = !!adoption && adoption.status !== 'DRAFT'
   const owner = !programId || aggregate?.program.owner_principal_id === context.actor.id
   const editable = !!owner && !locked && !busy
@@ -352,7 +358,10 @@ export function FrameworkStarterWizard({ context, template, existingProgramId, o
         setLocalSaved(true)
         return
       }
-      const existing = record.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+      const existing = record.framework_adoptions?.find(matchingAdoption)
+      if (reviewAdoptionId && (existing?.status !== 'PENDING' || existing.version !== reviewAdoptionVersion)) {
+        throw Error('This adoption proposal changed. Reopen it from Work & Approvals.')
+      }
       const savedPath = `/api/v1/programs/${encodeURIComponent(id)}`
       const endpoint = preparing ? `${savedPath}/standards/${value}` : `${savedPath}/standards/${existing?.id}/${value}`
       const result = value === 'propose' && (existing?.status === 'PENDING' || existing?.status === 'ACTIVE') ? record :
@@ -363,7 +372,7 @@ export function FrameworkStarterWizard({ context, template, existingProgramId, o
       if (current !== generation.current) return
       if (result.program?.id !== id || result.program.legal_entity_id !== context.legal_entity.id) throw Error('The receipt did not match the Program. Reload to verify its current version.')
       setAggregate(result)
-      const saved = result.framework_adoptions?.find(item => item.template_code === template.code && item.status !== 'REJECTED')
+      const saved = result.framework_adoptions?.find(matchingAdoption)
       if (saved?.configuration) setConfig(structuredClone(saved.configuration))
       if (value === 'reject') { setConfig(freshStarterConfiguration(source, record.program.owner_principal_id)); setReviewed(false); setStep(1) }
       if (value === 'propose' && !existingProgramId) {
