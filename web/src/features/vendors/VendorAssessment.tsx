@@ -6,6 +6,31 @@ import { assessmentPath, date, endOfDay, label, useVendorForms, vendorPath } fro
 import type { Assessment, AssessmentReview, CurrentAssessment, Engagement } from './vendorModel'
 
 type CommandResult = { state?: string; recovery?: string; receipt?: { id: string }; capture_url?: string }
+
+function SubmittedAnswer({ answer }: { answer: NonNullable<AssessmentReview['answers']>[number] }) {
+  if (answer.visibility === 'CONDITIONALLY_OMITTED') return 'Not asked'
+  const value = answer.value
+  if (!value) return 'No answer recorded'
+  if (answer.type === 'grid_radio' || answer.type === 'grid_checkbox') {
+    let selections: unknown
+    try {
+      selections = JSON.parse(value.text ?? '')
+    } catch {
+      return 'Grid answers unavailable'
+    }
+    if (!selections || typeof selections !== 'object' || Array.isArray(selections)) return 'Grid answers unavailable'
+    const rows = Object.entries(selections)
+    if (!rows.length) return 'No answer recorded'
+    return <dl className="vendor-answer-grid">{rows.map(([row, choices]) => <div key={row}>
+      <dt>{row}</dt>
+      <dd>{Array.isArray(choices) && choices.length && choices.every(choice => typeof choice === 'string')
+        ? choices.join(', ') : 'No answer recorded'}</dd>
+    </div>)}</dl>
+  }
+  if (value.document || value.artifact_ids?.length) return 'File submitted'
+  return value.text ?? value.values?.join(', ') ?? 'No answer recorded'
+}
+
 export function VendorCommandForm({ title, action, endpoint, children, build, onSaved, success, onCaptureLink, onCancel }: {
   title?: string; action: string; endpoint: string; children?: ReactNode
   build: (values: FormData) => unknown; onSaved: (message: string) => void; success: string
@@ -126,8 +151,8 @@ export function AssessmentActions({ assessment, detail, setup, engagement, chang
         <VendorCommandForm action="Start independent review" endpoint={base + '/review/start'} build={() => expected} onSaved={changed} success="Independent review started."/>}
     </VendorPanel>
     {detail?.response && <VendorPanel title="Submitted answers">
-      {(detail.answers ?? []).length ? <dl className="vendor-facts">{detail.answers?.map(answer => <div key={answer.field_id}>
-        <dt>{answer.label}</dt><dd>{answer.visibility === 'CONDITIONALLY_OMITTED' ? 'Not asked' : answer.value?.text ?? answer.value?.values?.join(', ') ?? (answer.value?.document || answer.value?.artifact_ids?.length ? 'See attached evidence' : 'No answer recorded')}</dd>
+      {(detail.answers ?? []).length ? <dl className="vendor-submitted-answers">{detail.answers?.map(answer => <div key={answer.field_id}>
+        <dt>{answer.label}</dt><dd><SubmittedAnswer answer={answer}/></dd>
       </div>)}</dl> : <p>No answers were returned for this response.</p>}
     </VendorPanel>}
     {status === 'UNDER_REVIEW' && detail?.response && <VendorPanel title="Review decision">
@@ -164,17 +189,19 @@ export function AssessmentActions({ assessment, detail, setup, engagement, chang
 
 export function AssessmentDocuments({ detail, changed, readOnly, title = 'Requested documents' }: { detail: AssessmentReview; changed: (message: string) => void; readOnly: boolean; title?: string }) {
   const base = assessmentPath(detail.assessment.id)
-  const docs = detail.documents ?? []
+  const docs = [...(detail.documents ?? []), ...(detail.attachments ?? [])]
   return <VendorPanel title={title} description="Supporting evidence for the current assessment.">
     {docs.length ? <VendorRecordTable columns={['Document / assessment context', 'Dates', 'Review state', 'Actions']} rows={docs.map(document => {
       const request = document.request_id || detail.response?.request_id
-      const url = request ? base + '/requests/' + encodeURIComponent(request) + '/documents/' + encodeURIComponent(document.artifact_id) + '/open' : undefined
-      const reviewable = !readOnly && detail.assessment.status === 'UNDER_REVIEW' && document.status !== 'VALIDATED' && document.status !== 'REJECTED'
+      const available = document.artifact_status === 'AVAILABLE' ||
+        (document.artifact_status === 'STORED_UNSCANNED' && document.demo_unscanned_allowed)
+      const url = request && available ? base + '/requests/' + encodeURIComponent(request) + '/documents/' + encodeURIComponent(document.artifact_id) + '/open' : undefined
+      const reviewable = !!document.document_type && !readOnly && detail.assessment.status === 'UNDER_REVIEW' && document.status !== 'VALIDATED' && document.status !== 'REJECTED'
       return { id: document.field_id + ':' + document.artifact_id, cells: [
         <><strong>{document.file_name}</strong><small>{document.document_type}</small></>,
         <><small>Expires {date(document.expires_on)}</small></>,
         <><span className="vendor-pill">{label(document.status || 'SUBMITTED')}</span><small>{label(document.artifact_status)}</small></>,
-        <div className="vendor-actions">{url && <a className="button" href={url} target="_blank" rel="noreferrer" aria-label={'Open ' + document.file_name}>Open</a>}
+        <div className="vendor-actions">{url && <a className="button" href={url} target="_blank" rel="noreferrer" aria-label={'Preview ' + document.file_name}>Preview</a>}
           {reviewable && <DocumentReview document={document} version={detail.assessment.version} endpoint={base + '/documents/' + encodeURIComponent(document.artifact_id) + '/validate'} changed={changed}/>}</div>,
       ] }
     })}/> : <p>No documents are attached to this assessment.</p>}

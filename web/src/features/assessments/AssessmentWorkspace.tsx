@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../shared/Icons'
 import { useWorkspaceTabs } from '../../shared/useWorkspaceTabs'
 import { useV1Session } from '../programs/V1Session'
@@ -57,9 +57,34 @@ export function AssessmentWorkspace({ onAuthoringDirty }: { onAuthoringDirty: (d
     return () => { document.title = previous }
   }, [])
   const scope = JSON.stringify([context?.tenant.id, context?.legal_entity.id, context?.actor.id])
-  if (reviewPin) return <FormAuthoring key={scope} initialForm={reviewPin} backLabel="Awaiting my review"
-    onDirty={onAuthoringDirty} onBack={() => location.assign('?screen=work&work_lane=review')}/>
+  if (reviewPin) return <QueuedFormReview key={scope} pin={reviewPin} onDirty={onAuthoringDirty}/>
   return <FormsWorkspace key={scope} onDirty={onAuthoringDirty}/>
+}
+
+function QueuedFormReview({ pin, onDirty }: { pin: FormPin; onDirty: (dirty: boolean) => void }) {
+  const { context } = useV1Session()
+  const [result, setResult] = useState<{ form?: LibraryForm; error?: string }>()
+  const { id, version } = pin
+  useEffect(() => {
+    if (!context) return
+    let live = true
+    void v1<LibraryForm>(`/api/v1/forms/templates/${encodeURIComponent(id)}/revisions/${version}`).then(form => {
+      if (form.id !== id || form.version !== version || form.tenant_id !== context.tenant.id ||
+          form.legal_entity_id !== context.legal_entity.id || !Array.isArray(form.fields)) throw Error('Form revision unavailable')
+      if (live) setResult({ form })
+    }).catch(() => {
+      if (live) setResult({ error: 'This form revision is unavailable to your account.' })
+    })
+    return () => { live = false }
+  }, [context, id, version])
+  const draft = useMemo(() => result?.form ? simpleLibraryForm(result.form) : undefined, [result])
+  const back = () => location.assign('?screen=work&work_lane=review')
+  if (draft) return <SimpleFormAuthoring initialDraft={draft} reviewOnly backLabel="Awaiting my review" onBack={back} onDirty={onDirty}/>
+  if (result?.form) return <FormAuthoring initialForm={pin} backLabel="Awaiting my review" onBack={back} onDirty={onDirty}/>
+  return <section className="forms-register-heading">
+    <div><h1>Form approval</h1>{result?.error ? <p role="alert">{result.error}</p> : <p role="status">Loading form revision…</p>}</div>
+    <button className="button" onClick={back}>Back to Awaiting my review</button>
+  </section>
 }
 
 function FormsWorkspace({ onDirty }: { onDirty: (dirty: boolean) => void }) {

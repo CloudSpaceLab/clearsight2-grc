@@ -24,8 +24,9 @@ export type AssessmentReview = {
   assessment: Assessment
   requests?: { request_id: string; purpose: string; sequence: number; status: string; deadline: string; form_template_version: number }[]
   matters?: { matter_id: string; title: string; status: string }[]
-  answers?: { field_id: string; label: string; visibility: string; value?: { text?: string; values?: string[]; artifact_ids?: string[]; document?: { artifact_id: string } } }[]
-  documents?: { field_id: string; request_id?: string; artifact_id: string; file_name: string; document_type: string; status?: string; artifact_status: string; expires_on?: string }[]
+  answers?: { field_id: string; label: string; type?: string; visibility: string; value?: { text?: string; values?: string[]; artifact_ids?: string[]; document?: { artifact_id: string } } }[]
+  documents?: { field_id: string; request_id?: string; artifact_id: string; file_name: string; document_type?: string; status?: string; artifact_status: string; demo_unscanned_allowed?: boolean; expires_on?: string }[]
+  attachments?: NonNullable<AssessmentReview['documents']>
   response?: { request_id: string; submitted_at: string }
 }
 export type Activation = {
