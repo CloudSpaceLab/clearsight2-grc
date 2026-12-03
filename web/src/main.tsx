@@ -7,7 +7,7 @@ import './theme.css'
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing app root')
 const app = createRoot(root)
-if (/^\/respond\/?$/.test(window.location.pathname)) {
+if (/^\/(?:respond|capture)\/?$/.test(window.location.pathname)) {
   document.title = 'ClearSight 2 — Supplier assessment'
   void import('./features/vendors/SupplierCapture').then(({ default: SupplierCapture, takeSupplierInvitation }) => {
     let invitationNumber = 0

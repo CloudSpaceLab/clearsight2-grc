@@ -12,7 +12,7 @@ type Access = { policy: string; recipients?: { selector_id: string; hint: string
 type Session = { session_token: string }
 const api = '/api/v1/evidence'
 const scalar: Record<string, string> = { short_text: 'text', text: 'text', date: 'date', email: 'email', telephone: 'tel', url: 'url', integer: 'number', decimal: 'number', percentage: 'number', currency: 'number' }
-const supported = new Set([...Object.keys(scalar), 'long_text', 'yes_no', 'single_select', 'multi_select', 'checkbox', 'attestation', 'file', 'photo', 'vendor_document'])
+const supported = new Set([...Object.keys(scalar), 'long_text', 'yes_no', 'single_select', 'multi_select', 'checkbox', 'attestation', 'file', 'photo', 'vendor_document', 'grid_radio'])
 
 export function takeSupplierInvitation() {
   const params = new URLSearchParams(window.location.hash.slice(1))
@@ -28,6 +28,12 @@ function blank(value: SupplierAnswer | undefined) {
   return !value?.text?.trim() && !value?.values?.length && !value?.artifact_ids?.length && !value?.document?.artifact_id
 }
 const fieldType = (field: Field) => field.type.toLowerCase().replaceAll('-', '_')
+function gridSelections(value?: SupplierAnswer): Record<string, string[]> {
+  try {
+    const parsed = JSON.parse(value?.text || '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch { return {} }
+}
 const responseText = (answer?: SupplierAnswer) => answer?.text || answer?.values?.join(', ') || (answer?.artifact_ids?.length || answer?.document?.artifact_id ? 'File attached' : 'No answer provided')
 
 export default function SupplierCapture({ invitation }: { invitation: string }) {
@@ -177,14 +183,18 @@ export default function SupplierCapture({ invitation }: { invitation: string }) 
           {notice && <p role="status">{notice}</p>}
           {state === 'review' ? <>
             <section className="supplier-card"><h2>Your answers</h2><dl>{fields.map(field => <div key={field.id}>
-              <dt>{field.label}</dt><dd>{responseText(answers[field.id])}</dd>
+              <dt>{field.label}</dt><dd>{fieldType(field) === 'grid_radio'
+                ? field.rows?.map(row => <div key={row}>{row} · {gridSelections(answers[field.id])[row]?.[0] || 'No answer provided'}</div>)
+                : responseText(answers[field.id])}</dd>
             </div>)}</dl></section>
             <div className="supplier-actions"><button disabled={busy} onClick={() => setState('edit')}>Edit response</button>
               <button className="supplier-primary" disabled={busy} onClick={submit}>Submit evidence</button></div>
           </> : <form onSubmit={event => {
             event.preventDefault()
             if (unsupported.length) { setError('Ask the sender to provide an assessment with supported question types.'); return }
-            const missing = fields.find(field => field.required && blank(answers[field.id]))
+            const missing = fields.find(field => field.required && (
+              fieldType(field) === 'grid_radio' ? field.rows?.some(row => !gridSelections(answers[field.id])[row]?.length) : blank(answers[field.id])
+            ))
             if (missing) { setError('Answer this required question: ' + missing.label); return }
             void run(async () => {
               await save()
@@ -223,6 +233,19 @@ function SupplierField({ field, value, disabled, onChange, onUpload }: {
 }) {
   const type = fieldType(field)
   const props = { 'aria-label': field.label, disabled, required: field.required }
+  if (type === 'grid_radio') {
+    const selections = gridSelections(value)
+    return <fieldset aria-label={field.label} disabled={disabled}>{field.rows?.map(row => <label key={row}>{row}
+      <select required={field.required} value={selections[row]?.[0] ?? ''} onChange={event => {
+        const next = { ...selections }
+        if (event.target.value) next[row] = [event.target.value]
+        else delete next[row]
+        onChange(Object.keys(next).length ? { text: JSON.stringify(next) } : {})
+      }}>
+        <option value="">Choose an answer</option>{field.columns?.map(column => <option key={column}>{column}</option>)}
+      </select>
+    </label>)}</fieldset>
+  }
   if (type === 'long_text') return <textarea {...props} value={value?.text ?? ''} onChange={event => onChange({ text: event.target.value })}/>
   if (type === 'yes_no' || type === 'single_select') return <select {...props} value={value?.text ?? ''} onChange={event => onChange({ text: event.target.value })}>
     <option value="">Choose an answer</option>{(type === 'yes_no' ? ['Yes', 'No'] : field.options ?? []).map(option => <option key={option}>{option}</option>)}
