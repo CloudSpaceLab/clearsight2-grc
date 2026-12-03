@@ -44,16 +44,44 @@ export function VendorsWorkspace({ enabled }: { enabled: boolean }) {
   </div>
   const draftKey = 'clearsight.vendor.intake.v1.' + JSON.stringify([context.tenant.id, context.legal_entity.id, context.actor.id])
   return <div className="vendor-workspace">
-    {view === 'intake' ? <VendorIntake key={(id || 'new') + ':' + draftId} supplierId={id || ''} entity={context.legal_entity.id} entityName={context.legal_entity.name} actorName={context.actor.name} draftKey={draftKey} draftId={draftId}/>
+    {view === 'address-evidence' ? <VendorAddressEvidence key={context.actor.id} requestId={params.get('request') ?? ''}/>
+      : view === 'intake' ? <VendorIntake key={(id || 'new') + ':' + draftId} supplierId={id || ''} entity={context.legal_entity.id} entityName={context.legal_entity.name} actorName={context.actor.name} draftKey={draftKey} draftId={draftId}/>
       : id ? <VendorEngagement key={id} id={id} view={view} context={context} url={vendorURL}/>
       : <VendorPortfolio entity={context.legal_entity.id} entityName={context.legal_entity.name} actor={context.actor} initialView={portfolioViews.find(tab => viewKeys[tab] === view) || 'Engagements'} draftKey={draftKey}/>}
   </div>
+}
+
+function VendorAddressEvidence({ requestId }: { requestId: string }) {
+  const read = useVendorRead<{ request_id: string; submitted_at: string; answers: Record<string, { text?: string; artifact_ids?: string[] }> }>(
+    requestId ? '/api/v1/evidence/requests/' + encodeURIComponent(requestId) + '/review-submission' : undefined,
+  )
+  const response = read.data?.request_id === requestId && read.data.answers.verification_result ? read.data : undefined
+  const fields = [
+    ['verification_result', 'Address verification result'], ['verification_method', 'Verification method'],
+    ['checked_on', 'Date checked'], ['source_contact', 'Source checked'], ['staff_attestation', 'Staff confirmation'],
+  ] as const
+  return <>
+    <VendorHeading eyebrow="Vendor evidence" title="Address verification response" description="Submitted address check for independent review." actions={<a className="button" href={vendorURL()}>Vendor relationships</a>}/>
+    <VendorPanel title="Submitted evidence">
+      <VendorReadState {...read}/>
+      {!requestId && <p>No evidence request was specified.</p>}
+      {read.data && !response && <p>This request does not contain an address verification response.</p>}
+      {response && <>
+        <p>Submitted {date(response.submitted_at)}</p>
+        <dl className="vendor-facts">
+          {fields.map(([field, title]) => <div key={field}><dt>{title}</dt><dd>{response.answers[field]?.text ?? 'Not recorded'}</dd></div>)}
+          <div><dt>Supporting files</dt><dd>{response.answers.address_evidence?.artifact_ids?.length ?? 0} attached</dd></div>
+        </dl>
+      </>}
+    </VendorPanel>
+  </>
 }
 
 function VendorPortfolio({ entity, entityName, actor, initialView: view, draftKey }: {
   entity: string; entityName: string; actor: { id: string; name: string }; initialView: PortfolioView; draftKey: string
 }) {
   const [search, setSearch] = useState('')
+  const [checkpointFilter, setCheckpointFilter] = useState('scheduled')
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState('')
   const [previous, setPrevious] = useState<string[]>([])
@@ -70,11 +98,17 @@ function VendorPortfolio({ entity, entityName, actor, initialView: view, draftKe
   const rows = register.data?.items ?? []
   const wrongScope = rows.some(row => !matchesScope(row, entity))
   const visible = wrongScope ? [] : rows
-  const reviewHorizon = Date.now() + 30 * 86_400_000
+  const today = new Date().setUTCHours(0, 0, 0, 0)
+  const reviewHorizon = today + 31 * 86_400_000
   const inactive = visible.filter(row => ['SUSPENDED', 'TERMINATED'].includes(row.relationship.status))
-  const due = visible.filter(({ relationship }) => relationship.status !== 'TERMINATED' && !!relationship.renewal_at && Date.parse(relationship.renewal_at) <= reviewHorizon)
+  const checkpointRows = visible.filter(({ relationship }) => relationship.status !== 'TERMINATED')
+    .map(row => ({ ...row, checkpointAt: Date.parse(row.relationship.renewal_at ?? '') }))
+  const checkpoints = checkpointRows.filter(row => Number.isFinite(row.checkpointAt)).sort((a, b) => a.checkpointAt - b.checkpointAt)
+  const due = checkpoints.filter(row => row.checkpointAt < reviewHorizon)
+  const unscheduled = checkpointRows.filter(row => !Number.isFinite(row.checkpointAt))
+  const selectedCheckpoints = checkpointFilter === 'due' ? due : checkpointFilter === 'unscheduled' ? unscheduled : checkpoints
   const onboarding = visible.filter(row => intakeStatuses.has(row.relationship.status))
-  const filtered = view === 'Onboarding' ? onboarding : view === 'Review checkpoints' ? due : view === 'Suspended & exited' ? inactive : visible
+  const filtered = view === 'Onboarding' ? onboarding : view === 'Review checkpoints' ? selectedCheckpoints : view === 'Suspended & exited' ? inactive : visible
   const showRegister = view !== 'Assessments' && view !== 'Documents'
   const drafts = view === 'Onboarding' ? readIntakeDrafts(draftKey) : []
   const count = (value: number) => register.data && !wrongScope ? value : '—'
@@ -111,19 +145,38 @@ function VendorPortfolio({ entity, entityName, actor, initialView: view, draftKe
         <span role="status">{register.data && !wrongScope ? `${filtered.length} of ${visible.length} records on this page` : entityName}</span>
       </form>}
       {view !== 'Documents' && <VendorReadState {...register} error={wrongScope ? new Error('Vendor records did not match your legal entity.') : register.error}/>}
-      {showRegister && register.data && !wrongScope && <VendorPanel title={view === 'Engagements' ? 'Service engagements' : view === 'Onboarding' ? 'Complete existing onboarding records' : view} description="Open the relationship or review its next checkpoint.">
+      {showRegister && register.data && !wrongScope && <VendorPanel title={view === 'Engagements' ? 'Service engagements' : view === 'Onboarding' ? 'Complete existing onboarding records' : view} description={view === 'Review checkpoints' ? 'Scheduled service review dates, earliest first. Open a service to see its review history.' : view === 'Suspended & exited' ? 'Services with a recorded suspension or completed exit. Open a service to see its lifecycle and review history.' : 'Open the relationship or review its next checkpoint.'}>
+        {view === 'Review checkpoints' && <div className="vendor-inventory-filters"><label>Checkpoint status
+          <select value={checkpointFilter} onChange={event => setCheckpointFilter(event.target.value)}>
+            <option value="scheduled">All scheduled</option>
+            <option value="due">Due within 30 days or overdue</option>
+            <option value="unscheduled">Unscheduled</option>
+          </select>
+        </label></div>}
         {!!filtered.length ? <table className="vendor-table vendor-register-table">
           <colgroup><col/><col/><col/><col/><col/></colgroup>
           <thead><tr>{['Supplier / service', 'Location / owner', 'Lifecycle', 'Review checkpoint'].map(name => <th scope="col" key={name}>{name}</th>)}<th scope="col" aria-label="Actions"/></tr></thead>
           <tbody>{filtered.map(({ relationship: r, vendor }) => <tr key={r.id}>
-            <th scope="row"><strong>{vendor.legal_name}</strong><small>{r.service_name}</small></th>
-            <td data-label="Location / owner"><div>{entityName}<small>{r.business_owner_principal_id === actor.id ? actor.name : r.business_owner_principal_id || 'Unassigned'}</small></div></td>
+            <th scope="row"><strong>{vendor.legal_name}</strong><small>{r.service_name}</small>{view === 'Review checkpoints' && <span className="vendor-pill" data-criticality={r.criticality}>{label(r.criticality)}</span>}</th>
+            <td data-label="Location / owner"><div>{entityName}<small>{r.business_owner_principal_id === actor.id ? actor.name : r.business_owner_principal_id ? 'Owner name unavailable' : 'Unassigned'}</small></div></td>
             <td data-label="Lifecycle"><span className="vendor-pill" data-status={r.status}>{label(r.status)}</span></td>
-            <td data-label="Review checkpoint"><div>{date(r.renewal_at)}{r.renewal_at && r.status !== 'TERMINATED' && Date.parse(r.renewal_at) < Date.now() && <small>Overdue</small>}</div></td>
+            <td data-label="Review checkpoint"><div><span>{date(r.renewal_at)}</span>{view === 'Review checkpoints' && <small>{!Number.isFinite(Date.parse(r.renewal_at ?? '')) ? 'Unscheduled' : Date.parse(r.renewal_at!) < today ? 'Overdue' : Date.parse(r.renewal_at!) < reviewHorizon ? 'Due soon' : 'Upcoming'}</small>}</div></td>
             <td><div className="vendor-actions"><a className="button" href={vendorURL(view === 'Onboarding' ? 'dossier' : 'Engagements', r.id)} aria-label={'Open ' + r.service_name}>Open</a>
               {['Engagements','Review checkpoints','Suspended & exited'].includes(view) && <a className="button vendor-quiet" href={vendorURL('review', r.id)} aria-label={'Review history for ' + r.service_name}>Review history</a>}</div></td>
           </tr>)}</tbody>
-        </table> : <p role="status">No {view === 'Onboarding' ? 'proposed or under-review engagements' : 'matching engagements'} on this page.</p>}
+        </table> : view === 'Suspended & exited' ? <>
+          <p role="status">{query ? 'No suspended or exited services match your search on this page.' : 'No suspended or exited services on this page.'}</p>
+          <button className="button" type="button" onClick={() => {
+            if (query) {
+              setSearch('')
+              setQuery('')
+              setCursor('')
+              setPrevious([])
+            } else {
+              select('Engagements')
+            }
+          }}>{query ? 'Clear search' : 'View all engagements'}</button>
+        </> : <p role="status">{view === 'Review checkpoints' ? (checkpointFilter === 'due' ? 'No checkpoints due within 30 days or overdue on this page.' : checkpointFilter === 'unscheduled' ? 'No engagements without a scheduled checkpoint on this page.' : 'No scheduled review checkpoints on this page.') : `No ${view === 'Onboarding' ? 'proposed or under-review engagements' : 'matching engagements'} on this page.`}</p>}
       </VendorPanel>}
       {view === 'Assessments' && register.data && !wrongScope && <VendorAssessmentPortfolio engagements={visible} open={id => vendorURL('assessment', id)}/>}
       {view !== 'Documents' && register.data && !wrongScope && (previous.length > 0 || register.data.next_cursor) && <div className="vendor-actions">

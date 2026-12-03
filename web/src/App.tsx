@@ -67,8 +67,10 @@ function AppContent() {
     setRoute({ screen, programId: screen === 'programs' ? programId ?? null : null })
   }
 
-  return <>{!context && controls}<DesignShell sessionControls={context ? controls : undefined} sessionName={v1Enabled ? context?.actor.name : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
-    workspaceName={context?.tenant.name}
+  const sessionName = context && (context.actor.name.trim() === context.actor.id ? 'Signed-in account' : context.actor.name)
+  const workspaceName = context && (context.tenant.name.trim() === context.tenant.id ? 'Workspace' : context.tenant.name)
+  return <>{!context && controls}<DesignShell sessionControls={context ? controls : undefined} sessionName={v1Enabled ? sessionName || undefined : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
+    workspaceName={workspaceName || undefined}
     scopeNodes={scopeNodes} scopeId={scopeId} scopeNote={scopeDescription} onScopeChange={id=>setScope({ key: scopeKey, id })}>
     {['programs', 'frameworks', 'vendors'].includes(route.screen) && new URLSearchParams(window.location.search).get('return_to_work') === 'review' &&
       <a className="text-link" href="?screen=work&work_lane=review">Back to Awaiting my review</a>}
