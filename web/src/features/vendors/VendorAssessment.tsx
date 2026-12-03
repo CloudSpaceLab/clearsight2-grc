@@ -6,10 +6,11 @@ import { assessmentPath, date, endOfDay, label, useVendorForms, vendorPath } fro
 import type { Assessment, AssessmentReview, CurrentAssessment, Engagement } from './vendorModel'
 
 type CommandResult = { state?: string; recovery?: string; receipt?: { id: string }; capture_url?: string }
-export function VendorCommandForm({ title, action, endpoint, children, build, onSaved, success, onCaptureLink }: {
+export function VendorCommandForm({ title, action, endpoint, children, build, onSaved, success, onCaptureLink, onCancel }: {
   title?: string; action: string; endpoint: string; children?: ReactNode
   build: (values: FormData) => unknown; onSaved: (message: string) => void; success: string
   onCaptureLink?: (url: string) => void
+  onCancel?: () => void
 }) {
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -35,17 +36,26 @@ export function VendorCommandForm({ title, action, endpoint, children, build, on
     {title && <h3>{title}</h3>}
     {children}
     {error && <p role="alert">{error}</p>}
-    <button type="submit" className="button primary" disabled={busy}>{busy ? 'Saving…' : action}</button>
+    {onCancel ? <div className="vendor-actions vendor-request-footer">
+      <button type="submit" className="button primary" disabled={busy}>{busy ? 'Saving…' : action}</button>
+      <button type="button" className="button vendor-quiet" onClick={onCancel} disabled={busy}>Cancel</button>
+    </div> : <button type="submit" className="button primary" disabled={busy}>{busy ? 'Saving…' : action}</button>}
   </form>
 }
 
 const resultLabels = ['SATISFACTORY', 'SATISFACTORY_WITH_CONDITIONS', 'UNSATISFACTORY', 'INCONCLUSIVE'] as const
 
+function canFollowUpOnboarding(assessment: Assessment | undefined, relationshipStatus: string) {
+  return assessment?.status === 'COMPLETED' && assessment.review_kind === 'ONBOARDING' &&
+    assessment.conclusion === 'INCONCLUSIVE' && ['PROPOSED', 'UNDER_REVIEW'].includes(relationshipStatus)
+}
+
 function StartAssessment({ engagement, previous, changed }: { engagement: Engagement; previous?: Assessment; changed: (message: string) => void }) {
   const { relationship } = engagement
   const forms = useVendorForms(relationship.legal_entity_id)
   const { choices } = forms
-  const reassessment = previous?.status === 'COMPLETED'
+  const followUp = canFollowUpOnboarding(previous, relationship.status)
+  const reassessment = previous?.status === 'COMPLETED' && !followUp
   function build(values: FormData) {
     const selected = choices.find(form => form.id === values.get('form'))
     const due = endOfDay(String(values.get('due')))
@@ -57,9 +67,9 @@ function StartAssessment({ engagement, previous, changed }: { engagement: Engage
         : previous ? { review_kind: 'ONBOARDING', restart_assessment_id: previous.id } : {}),
     }
   }
-  return <VendorPanel title={reassessment ? 'Start a reassessment' : 'Set up due diligence'}>
+  return <VendorPanel title={followUp ? 'Follow-up onboarding' : reassessment ? 'Start a reassessment' : 'Set up due diligence'}>
     <VendorReadState {...forms}/>
-    {forms.data && (choices.length ? <VendorCommandForm key={relationship.version} action={reassessment ? 'Start reassessment' : 'Start due diligence'} endpoint={vendorPath(relationship.id) + '/assessments'} build={build} onSaved={changed} success="Due diligence was started. Check preparation status before sending the request.">
+    {forms.data && (choices.length ? <VendorCommandForm key={relationship.version} action={followUp ? 'Start follow-up onboarding' : reassessment ? 'Start reassessment' : 'Start due diligence'} endpoint={vendorPath(relationship.id) + '/assessments'} build={build} onSaved={changed} success="Due diligence was started. Check preparation status before sending the request.">
       <div className="vendor-fields">
         <label>Questionnaire<select name="form" required defaultValue=""><option value="">Choose an active form</option>{choices.map(form => <option key={form.id} value={form.id}>{form.name} · v{form.version}</option>)}</select></label>
         <label>Review deadline<input type="date" name="due" required/></label>
@@ -82,6 +92,7 @@ export function AssessmentActions({ assessment, detail, setup, engagement, chang
   const forwarded = hasReceipt && !!assessment.coordinator_forwarded_at
   const isCoordinator = assessment.started_by_principal_id === actorId
   const canReassess = ['ACTIVE', 'RESTRICTED', 'SUSPENDED'].includes(engagement.relationship.status)
+  const canFollowUp = isOwner && canFollowUpOnboarding(assessment, engagement.relationship.status)
   const clarificationFields = (detail?.answers ?? []).filter(answer => answer.visibility === 'VISIBLE')
   return <>
     <VendorPanel title="Current due diligence">
@@ -144,7 +155,7 @@ export function AssessmentActions({ assessment, detail, setup, engagement, chang
         <label>Cancellation reason<textarea name="reason" required/></label>
       </VendorCommandForm></details>
     </VendorPanel>}
-    {(status === 'CANCELLED' || (status === 'COMPLETED' && canReassess)) && <StartAssessment engagement={engagement} previous={assessment} changed={changed}/>}
+    {(status === 'CANCELLED' || (status === 'COMPLETED' && canReassess) || canFollowUp) && <StartAssessment engagement={engagement} previous={assessment} changed={changed}/>}
     {status === 'COMPLETED' && !canReassess && <VendorPanel title="Reassessment">
       <p>Periodic and triggered reassessments are available after the service enters an active, restricted or suspended state.</p>
     </VendorPanel>}

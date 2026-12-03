@@ -60,8 +60,8 @@ try {
         if (width < 768) {
           assert.equal(await sidebar.isVisible(), false)
           await menu.press('Enter')
-          await sidebar.getByRole('button', { name: 'Frameworks', exact: true }).waitFor()
-          assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Frameworks')
+          await sidebar.getByRole('button', { name: 'Work & Approvals', exact: true }).waitFor()
+          assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Work & Approvals')
         }
         const currentScreen = destinations.at(index - 1)[0]
         const selected = sidebar.getByRole('button', { name: currentScreen, exact: true })
@@ -233,6 +233,12 @@ try {
       await page.goto(url('requests', service.id))
     }
     await page.getByRole('button', { name: 'Prepare request' }).click()
+    const requestForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save request' }) })
+    await requestForm.getByRole('group', { name: 'Work and questionnaire' }).waitFor()
+    await requestForm.getByRole('group', { name: 'Supplier and deadline' }).waitFor()
+    await requestForm.getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
+    await requestForm.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Prepare request' }).press('Enter')
     const link = page.getByLabel('Linked work')
     await link.selectOption({ index: 1 })
     await page.getByRole('combobox', { name: 'Form', exact: true }).selectOption({ index: 1 })

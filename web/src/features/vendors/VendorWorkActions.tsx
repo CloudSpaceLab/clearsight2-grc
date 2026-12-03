@@ -9,12 +9,13 @@ export function PrepareVendorWork({ id, entity, onSaved }: { id: string; entity:
   const links = useVendorRead<Page<Link>>(open ? vendorPath(id) + '/links?limit=50' : undefined)
   const active = (links.data?.items ?? []).filter(link => link.state === 'ACTIVE')
   const forms = useVendorForms(entity, open)
-  return <VendorPanel title="Request supplier work" description="Create a request from an active form and a linked Program or work item.">
+  const ready = active.length > 0 && forms.choices.length > 0
+  return <VendorPanel title="Request supplier work" description="Choose the work and questionnaire, then tell the supplier what to provide. Saving prepares the request for a separate send step.">
     {!open ? <button className="button primary" onClick={() => setOpen(true)}>Prepare request</button> : <>
       <VendorReadState {...links}/><VendorReadState {...forms}/>
       {links.data && !active.length && <p>This service has no active Program or work item link on the first page.</p>}
       {forms.data && !forms.choices.length && <p>There are no active forms in this legal entity.</p>}
-      {active.length > 0 && forms.choices.length > 0 && <VendorCommandForm action="Save request" endpoint={vendorPath(id) + '/work/prepare'} build={values => {
+      {ready && <VendorCommandForm action="Save request" endpoint={vendorPath(id) + '/work/prepare'} onCancel={() => setOpen(false)} build={values => {
         const form = forms.choices.find(choice => choice.id === values.get('form'))
         const link = active.find(choice => choice.id === values.get('link'))
         if (!form || !link) throw Error('Choose an active form and link.')
@@ -24,16 +25,24 @@ export function PrepareVendorWork({ id, entity, onSaved }: { id: string; entity:
           vendor_audience: String(values.get('audience')).trim(), due_at: endOfDay(String(values.get('due'))),
         }
       }} onSaved={message => { setOpen(false); onSaved(message) }} success="Supplier request prepared.">
-        <div className="vendor-fields">
-          <label>Linked work<select name="link" defaultValue="" required><option value="">Choose a link</option>{active.map(link => <option key={link.id} value={link.id}>{link.purpose_label || label(link.target_type)} · {link.target_id}</option>)}</select></label>
-          <label>Form<select name="form" defaultValue="" required><option value="">Choose a form</option>{forms.choices.map(form => <option key={form.id} value={form.id}>{form.name} · v{form.version}</option>)}</select></label>
-          <label>Supplier email<input name="audience" type="email" required/></label>
-          <label>Response deadline<input name="due" type="date" required/></label>
-        </div>
-        <label>Request purpose<input name="purpose" maxLength={500} required/></label>
-        <label>Instructions<textarea name="instructions" maxLength={2000} required/></label>
+        <fieldset className="vendor-request-group">
+          <legend>Work and questionnaire</legend>
+          <div className="vendor-fields">
+            <label>Linked work<select name="link" defaultValue="" required><option value="">Choose a link</option>{active.map(link => <option key={link.id} value={link.id}>{link.purpose_label || label(link.target_type)} · {link.target_id}</option>)}</select></label>
+            <label>Form<select name="form" defaultValue="" required><option value="">Choose a form</option>{forms.choices.map(form => <option key={form.id} value={form.id}>{form.name} · v{form.version}</option>)}</select></label>
+          </div>
+        </fieldset>
+        <fieldset className="vendor-request-group">
+          <legend>Supplier and deadline</legend>
+          <div className="vendor-fields">
+            <label>Supplier email<input name="audience" type="email" autoComplete="email" required/></label>
+            <label>Response deadline<input name="due" type="date" required/></label>
+          </div>
+          <label>Request purpose<input name="purpose" maxLength={500} required/></label>
+          <label>Instructions<textarea name="instructions" rows={3} maxLength={2000} required/></label>
+        </fieldset>
       </VendorCommandForm>}
-      <button className="button vendor-quiet" onClick={() => setOpen(false)}>Close preparation</button>
+      {!ready && <button className="button vendor-quiet" onClick={() => setOpen(false)}>Close preparation</button>}
     </>}
   </VendorPanel>
 }

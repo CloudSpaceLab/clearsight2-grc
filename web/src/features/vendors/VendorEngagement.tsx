@@ -35,7 +35,7 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
   const requestedTab = new URLSearchParams(window.location.search).get('tab')
   const tab = dossierTabs.find(([, key]) => key === requestedTab)?.[1] ?? 'overview'
   const needsReview = isOverview || isDossier || view === 'requests' || view === 'documents' || view === 'assessment' || view === 'review'
-  const links = useVendorRead<Page<Link>>(isOverview || view === 'review' ? base + '/links?limit=25' : undefined)
+  const links = useVendorRead<Page<Link>>(isOverview || isDossier || view === 'review' ? base + '/links?limit=25' : undefined)
   const programCount = links.data?.items.filter(link => link.state === 'ACTIVE' && link.target_type === 'PROGRAM').length
   const [assessmentRevision, setAssessmentRevision] = useState(0)
   const [assessmentNotice, setAssessmentNotice] = useState('')
@@ -48,19 +48,26 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
   const noAssessment = !pinnedAssessment && currentError instanceof V1Error && currentError.status === 404
   const read = useVendorRead<AssessmentReview>(assessment && needsReview ? assessmentPath(assessment.id) : undefined, assessmentRevision)
   const detail = read.data?.assessment.id === assessment?.id && read.data?.assessment.relationship_id === id ? read.data : undefined
-  const activation = useVendorRead<Activation>(base + '/activation')
+  const onboarding = intakeStatuses.has(relationship.status)
+  const activation = useVendorRead<Activation>(onboarding ? base + '/activation' : undefined)
   const gates = activation.data?.relationship?.id === id && activation.data.relationship.version === relationship.version ? activation.data : undefined
   const activationError = activation.data && !gates ? new Error('The service changed. Reload the engagement before reviewing activation.') : activation.error
   const owner = relationship.business_owner_principal_id
-  const ownerName = owner === context.actor.id ? context.actor.name : owner || 'Unassigned'
+  const ownerName = owner === context.actor.id ? context.actor.name : owner ? 'Name unavailable' : 'Unassigned'
   const facts = <dl className="vendor-facts">
     <div><dt>Supplier</dt><dd>{vendor.legal_name}</dd></div><div><dt>Relationship owner</dt><dd>{ownerName}</dd></div>
     <div><dt>Legal entity</dt><dd>{context.legal_entity.name}</dd></div><div><dt>Privacy role</dt><dd>{label(relationship.privacy_role)}</dd></div>
     <div><dt>Registration reference</dt><dd>{vendor.registration_ref || 'Not recorded'}</dd></div><div><dt>Effective from</dt><dd>{date(relationship.effective_from)}</dd></div>
   </dl>
-  const activationPanel = <VendorPanel title={view === 'review' ? 'Activation review' : 'Onboarding gates'}>
+  const activationPanel = onboarding && <VendorPanel title={view === 'review' ? 'Activation review' : 'Onboarding gates'}>
     <VendorReadState {...activation} error={activationError}/>
-    {gates && <>
+    {view !== 'review' && <dl className="vendor-gate-summary">
+      <div><dt>Service recorded</dt><dd><span className="vendor-pill" data-conclusion="SATISFACTORY">Complete</span></dd></div>
+      <div><dt>Assurance program</dt><dd><span className="vendor-pill">{programCount ? 'Created' : !links.data || links.data.next_cursor ? 'Unavailable' : 'No active link'}</span></dd></div>
+      <div><dt>Activation checks</dt><dd><span className="vendor-pill" data-conclusion={gates ? gates.eligible ? 'SATISFACTORY' : 'INCONCLUSIVE' : undefined}>{gates ? gates.eligible ? 'Complete' : 'Pending' : 'Unavailable'}</span></dd></div>
+      <div><dt>Activation</dt><dd><span className="vendor-pill" data-status={relationship.status}>{relationship.status === 'PROPOSED' || relationship.status === 'UNDER_REVIEW' ? 'Not approved' : label(relationship.status)}</span></dd></div>
+    </dl>}
+    {view === 'review' && gates && <>
       {gates.policy?.policy_number !== undefined && <p>Activation policy {gates.policy.policy_number}</p>}
       {(gates.gates ?? []).length ? <ul className="vendor-records">{gates.gates.map(gate => <li key={gate.code}><div><strong>{label(gate.code)}</strong><p>{gate.explanation}</p></div><span className="vendor-pill">{gate.satisfied ? 'Met' : 'Open'}</span></li>)}</ul> : <p>No activation checks were returned for this service.</p>}
       {view === 'review' && gates.eligible && intakeStatuses.has(relationship.status) && <VendorCommandForm action="Activate service" endpoint={base + '/activate'} build={values => ({ expected_version: relationship.version, intended_effective_at: new Date().toISOString(), rationale: String(values.get('rationale')).trim() })} onSaved={refresh} success="Service activation recorded.">
@@ -81,17 +88,21 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
     <VendorReadState {...current} error={noAssessment ? undefined : currentError}/>
     {assessment && <VendorReadState {...read}/>}
     {noAssessment && <p>Due diligence has yet to start for this service.</p>}
-    {assessment && <dl className="vendor-facts">
+    {assessment && <ol className="vendor-history">
+      {assessment.conclusion && <li><strong>Conclusion</strong><p>{label(assessment.conclusion)}{assessment.conclusion_rationale && ' · ' + assessment.conclusion_rationale}</p></li>}
       {([['Started', assessment.started_at], ['Review started', assessment.review_started_at], ['Completed', assessment.completed_at], ['Cancelled', assessment.cancelled_at]] as const)
-        .filter(([, time]) => !!time).map(([event, time]) => <div key={event}><dt>{event}</dt><dd>{date(time)}</dd></div>)}
-      {assessment.conclusion && <div><dt>Conclusion</dt><dd>{label(assessment.conclusion)}</dd></div>}
-    </dl>}
-    {!!detail?.requests?.length && <VendorRecordTable columns={['Request', 'State', 'Deadline', 'Form version']} rows={detail.requests.map(request => ({
-      id: request.request_id, cells: [<strong>{label(request.purpose)} · Round {request.sequence}</strong>, label(request.status), date(request.deadline), request.form_template_version],
-    }))}/>}
+        .filter(([, time]) => !!time).reverse().map(([event, time]) => <li key={event}><div><strong>{event}</strong><time dateTime={time}>{date(time)}</time></div></li>)}
+    </ol>}
+    {!!detail?.requests?.length && <details className="vendor-history-rounds" open>
+      <summary>Supplier request rounds</summary>
+      <ol className="vendor-history">{[...detail.requests].sort((a, b) => b.sequence - a.sequence).map(request => <li key={request.request_id}>
+        <div><strong>{label(request.purpose)} · Round {request.sequence}</strong><span className="vendor-pill">{label(request.status)}</span></div>
+        <small>Questionnaire revision {request.form_template_version}{request.deadline && <> · Due <time dateTime={request.deadline}>{date(request.deadline)}</time></>}</small>
+      </li>)}</ol>
+    </details>}
   </VendorPanel>
   return <>
-    {isOverview && <section className="vendor-banner vendor-engagement-banner"><div><p className="vendor-eyebrow">Service onboarding</p><h2>{intakeStatuses.has(relationship.status) ? 'Complete the first-time diligence journey' : 'Review this service'}</h2><p>Check the current assessment, supplier requests and activation gates for this service.</p></div><a className="button primary" href={url('dossier', id)}>Open dossier</a></section>}
+    {isOverview && <section className="vendor-banner vendor-engagement-banner"><div><p className="vendor-eyebrow">Onboarding dossier</p><h2>{label(assessment?.status ?? relationship.status)}</h2><p>Open named questionnaire assignments, requested documents and recorded decisions.</p></div><a className="button primary" href={url('dossier', id)}>Open dossier</a></section>}
     {isOverview && <nav className="vendor-crumbs" aria-label="Breadcrumb"><a href="?screen=home">Home</a><span aria-hidden="true">›</span><a href={url()}>Vendor relationships</a><span aria-hidden="true">›</span><span>{vendor.legal_name}</span></nav>}
     <VendorHeading eyebrow={isDossier ? 'Vendor onboarding' : view === 'review' ? 'Third-party accountability' : 'Vendor engagement'} title={title}
       description={[vendor.legal_name, isOverview ? vendor.jurisdiction : isDossier ? context.legal_entity.name : relationship.service_name].filter(Boolean).join(' · ')}
@@ -119,22 +130,33 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
         <VendorMetric icon="clock" title="Lifecycle" value={<span className="vendor-pill" data-status={relationship.status}>{label(relationship.status)}</span>} note={'Contract review ' + date(relationship.renewal_at)}/>
       </div>
       <div className="vendor-split vendor-overview-split"><div>
-        <LinkedPrograms links={links} title="Service-specific assurance"/>
+        <LinkedPrograms links={links} title="Service-specific assurance" programsOnly/>
         {!!detail?.matters?.length && <VendorPanel title="Assurance findings"><VendorRecordTable columns={['Finding', 'State']} rows={detail.matters.map(finding => ({
           id: finding.matter_id, cells: [<strong>{finding.title}</strong>, label(finding.status)],
         }))}/></VendorPanel>}
         {requestDocuments}
         <OtherServices vendor={vendor} id={id} context={context} url={url}/>
-      </div><aside><VendorPanel title="Relationship details">{facts}<a className="button" href={url('requests', id)}>Named supplier requests</a></VendorPanel>{activationPanel}</aside></div>
+      </div><aside><VendorPanel title="Relationship details">
+        <dl className="vendor-gate-summary">
+          <div><dt>Supplier</dt><dd>{vendor.legal_name}</dd></div>
+          <div><dt>Relationship owner</dt><dd>{ownerName}</dd></div>
+          <div><dt>Business unit</dt><dd>Not recorded</dd></div>
+          <div><dt>Data in scope</dt><dd>Not recorded</dd></div>
+          <div><dt>Contact</dt><dd>See named requests</dd></div>
+        </dl>
+        <a className="button vendor-panel-action" href={url('requests', id)}>Named supplier requests</a>
+      </VendorPanel>{activationPanel}</aside></div>
       <VendorPanel title="Periodic review and service lifecycle" description="Review the service’s renewal checkpoint, due diligence and activation state."><a className="button primary" href={url('review', id)}>Review service lifecycle</a></VendorPanel>
       <VendorDocumentInventory relationshipId={id}/>
     </>}
     {view === 'review' && <>
       <div className="vendor-metrics">
-        <VendorMetric icon="clock" title="Service state" value={<span className="vendor-pill" data-status={relationship.status}>{label(relationship.status)}</span>} note="Current relationship lifecycle state"/>
+        <VendorMetric icon="clock" title="Service state" value={<span className="vendor-pill" data-status={relationship.status}>{label(relationship.status)}</span>} note="Only approved lifecycle requests change this state"/>
         <VendorMetric icon="users" title="Relationship owner" value={<span className="vendor-metric-owner">{ownerName}</span>} note={label(relationship.criticality) + ' criticality'}/>
-        <VendorMetric icon="clock" title="Review checkpoint" value={date(relationship.renewal_at)} note="Recorded contract / service checkpoint"/>
-        <VendorMetric icon="shield" title="Assurance gate" value={<span className="vendor-pill">{gates ? gates.eligible ? 'Satisfied' : 'Open' : 'Unavailable'}</span>} note="Current activation eligibility"/>
+        <VendorMetric icon="clock" title="Review checkpoint" value={relationship.renewal_at ? date(relationship.renewal_at) : '—'} note={relationship.renewal_at ? 'Recorded contract / service checkpoint' : 'No checkpoint recorded'}/>
+        {onboarding
+          ? <VendorMetric icon="shield" title="Assurance gate" value={<span className="vendor-pill" data-conclusion={gates ? gates.eligible ? 'SATISFACTORY' : 'INCONCLUSIVE' : undefined}>{gates ? gates.eligible ? 'Satisfied' : 'Incomplete' : 'Unavailable'}</span>} note="Current activation eligibility"/>
+          : <VendorMetric icon="shield" title="Activation" value={<span className="vendor-pill" data-status={relationship.status}>{label(relationship.status)}</span>} note={relationship.effective_from ? 'Effective ' + date(relationship.effective_from) : 'Recorded service lifecycle'}/>}
       </div>
       <VendorPanel title="Periodic review">
       {assessment?.conclusion && <p>{label(assessment.conclusion)} · {assessment.conclusion_rationale}</p>}
@@ -159,11 +181,11 @@ function EngagementContent({ engagement, view, context, url, refresh }: { engage
   </>
 }
 
-function LinkedPrograms({ links, title }: { links: ReturnType<typeof useVendorRead<Page<Link>>>; title: string }) {
-  const active = (links.data?.items ?? []).filter(link => link.state === 'ACTIVE')
-  return <VendorPanel title={title}>
+function LinkedPrograms({ links, title, programsOnly = false }: { links: ReturnType<typeof useVendorRead<Page<Link>>>; title: string; programsOnly?: boolean }) {
+  const active = (links.data?.items ?? []).filter(link => link.state === 'ACTIVE' && (!programsOnly || link.target_type === 'PROGRAM'))
+  return <VendorPanel title={title} description={programsOnly ? 'Assurance programs linked to this specific service.' : undefined}>
     <VendorReadState {...links}/>
-    {links.data && (active.length ? <ul className="vendor-records">{active.map(link => <li key={link.id}><strong>{link.purpose_label || label(link.target_type)}</strong>{link.target_type === 'PROGRAM' ? <a className="button" href={'?screen=programs&program=' + encodeURIComponent(link.target_id)}>Open program</a> : <span>{label(link.target_type)} · {link.target_id}</span>}</li>)}</ul> : <p>No active program or matter links on the first page.</p>)}
+    {links.data && (active.length ? <ul className="vendor-records">{active.map(link => <li key={link.id}><strong>{link.purpose_label || label(link.target_type)}</strong>{link.target_type === 'PROGRAM' ? <a className="button" href={'?screen=programs&program=' + encodeURIComponent(link.target_id)}>Open program</a> : <span>{label(link.target_type)}</span>}</li>)}</ul> : <p>{programsOnly ? 'No program for this engagement.' : 'No active program or matter links on the first page.'}</p>)}
     {links.data?.next_cursor && <p>Additional links exist for this service.</p>}
   </VendorPanel>
 }
@@ -171,7 +193,7 @@ function LinkedPrograms({ links, title }: { links: ReturnType<typeof useVendorRe
 function OtherServices({ vendor, id, context, url }: { vendor: Engagement['vendor']; id: string; context: V1Context; url: VendorURL }) {
   const rows = useVendorRead<Page<Engagement>>(vendorBase + '?' + new URLSearchParams({ search: vendor.legal_name, limit: '25' }))
   const others = (rows.data?.items ?? []).filter(row => matchesScope(row, context.legal_entity.id) && row.vendor.id === vendor.id && row.relationship.id !== id)
-  return <VendorPanel title="Other services from this supplier">
+  return <VendorPanel title="Other services from this supplier" description="Evidence and conclusions remain scoped to each engagement.">
     <VendorReadState {...rows}/>
     {rows.data && (others.length ? <ul className="vendor-records">{others.map(row => <li key={row.relationship.id}><strong>{row.relationship.service_name}</strong><a className="button" href={url('engagement', row.relationship.id)}>Open engagement</a></li>)}</ul> : <p>No other services in the first page of supplier matches.</p>)}
     <a className="button" href={url('intake', id)}>Add another service</a>
