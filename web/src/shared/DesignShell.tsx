@@ -6,7 +6,7 @@ import { OrganizationScopeBar } from './OrganizationScopeBar'
 import type { OrganizationScopeNode } from './organizationScope'
 import './DesignShell.css'
 
-export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors' | 'work'
+export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors' | 'work' | 'organization'
 const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
   {label:'Work & Approvals',icon:'check',screen:'work'},
   {label:'Frameworks',icon:'layers',screen:'frameworks'},
@@ -44,7 +44,7 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
     <a href="#content" className="skip-link">Skip to content</a>
     <header className="topbar">
         <button className="top-icon shell-menu-toggle" ref={menuButton} type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} aria-controls="primary-sidebar" onClick={()=>menuOpen ? closeMenu() : setMenuOpen(true)}><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button>
-        <div className="logo"><div className="logo-mark" aria-hidden="true"><i className="a"/><i className="b"/><i className="c"/></div><strong>ClearSight</strong></div>
+        <div className="logo"><div className="logo-mark" aria-hidden="true"><i className="a"/><i className="b"/><i className="c"/></div><div><strong>ClearSight</strong><small>Governance · Risk · Compliance</small></div></div>
         <OrganizationScopeBar nodes={scopeNodes} selectedId={scopeId} onChange={onScopeChange} note={scopeNote}/>
         <div className="grow"/>
         <button type="button" className="global-search" disabled title="Requires authorized search" aria-label="Search unavailable">
@@ -64,6 +64,7 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
         }}>
           <summary className="profile" aria-label={`Account menu for ${sessionName}`}>
             <span className="avatar" aria-hidden="true">{initials}</span>
+            <span className="shell-account-name" aria-hidden="true">{sessionName}</span>
           </summary>
           <div className="shell-profile-panel">{sessionControls}</div>
         </details> : <div className="profile" role="group" aria-label={sessionName || 'Not signed in'}>
@@ -82,11 +83,14 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
           : <span key={item.label} className="nav-item" aria-disabled="true"
               title="Requires authenticated operational services"><Icon name={item.icon}/><span>{item.label}</span></span>)}
       </nav>
-      <div className="side-bottom"><span className="nav-item" aria-disabled="true"><Icon name="setting"/><span>Settings</span></span></div>
+      <div className="side-bottom"><button type="button" className={'nav-item'+(screen==='organization'?' active':'')}
+        aria-current={screen==='organization'?'page':undefined} onClick={()=>{ if (menuOpen) closeMenu(); onNavigate('organization') }}>
+        <Icon name="setting"/><span>Organization setup</span>
+      </button></div>
     </aside>
     <div className="main">
       <main className={screen==='programs' ? 'content program-page' : screen==='assessment' ? 'content assessment-page' : 'content'} id="content">
-        {scopeId && <p className="organization-scope-note">{scopeNote}</p>}
+        {scopeId && screen !== 'organization' && <p className="organization-scope-note">{scopeNote}</p>}
         {children}
       </main>
     </div>

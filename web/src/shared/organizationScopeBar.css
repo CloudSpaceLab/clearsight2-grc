@@ -3,9 +3,11 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: end;
   gap: 8px;
-  flex: 1 1 620px;
+  flex: 1 1 520px;
   min-width: 0;
   max-width: 620px;
+  height: 56px;
+  align-content: center;
   color: var(--text-primary);
 }
 
@@ -59,29 +61,39 @@
   inset: 50% 20px auto auto;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   transform: translateY(-50%);
 }
 .organization-scope-clear .icon { width: 13px; height: 13px; }
-.organization-scope-reset { min-height: 36px; padding-inline: 4px; font-size: 11px; }
+.organization-scope-reset { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+.organization-scope-reset .icon { width: 16px; height: 16px; }
 :is(.organization-scope-clear,.organization-scope-reset):hover { background: var(--soft); }
 
+@media (min-width: 1440px) {
+  .topbar .organization-scope { max-width: 560px; }
+}
+
+@media (min-width: 1024px) and (max-width: 1250px) {
+  .topbar .organization-scope { max-width: none; }
+}
+
 @media (max-width: 1023px) {
-  .topbar .organization-scope { order: 1; flex: 1 0 100%; max-width: none; }
-  .organization-scope-field select { height: 40px; }
+  .topbar .organization-scope { order: 1; flex: 1 0 100%; max-width: none; height: 62px; }
+  .organization-scope-field select { height: 40px; font-size: 13px; }
+  .organization-scope-reset { width: 40px; height: 40px; }
   .organization-scope-next.icon { margin-bottom: 14px; }
   .app-shell .main :is(.detail-card, .sections-panel, .assistance-column) { top: var(--shell-header-height); }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 767px) {
   .topbar .organization-scope, .topbar .organization-scope:has(.organization-scope-reset) {
     grid-template-columns: repeat(3,minmax(0,1fr));
-    gap: 5px;
+    gap: 8px;
   }
   .organization-scope-next.icon { display: none; }
-  .organization-scope-field select, .organization-scope-input:has(.organization-scope-clear) select { height: 44px; padding-inline: 4px; }
-  .organization-scope-field > label { margin-inline-start: 0; letter-spacing: 0; }
+  .organization-scope-field select, .organization-scope-input:has(.organization-scope-clear) select { height: 44px; padding: 7px 8px; font-size: 16px; }
+  .organization-scope-field > label { letter-spacing: .03em; }
   .organization-scope-clear, .organization-scope-reset { display: none; }
 }

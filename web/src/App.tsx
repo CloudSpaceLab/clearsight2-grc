@@ -10,13 +10,15 @@ import { readProgramId } from './features/programs/programRecord'
 import { AssessmentWorkspace } from './features/assessments/AssessmentWorkspace'
 import { VendorsWorkspace } from './features/vendors/VendorsWorkspace'
 import { WorkWorkspace } from './features/work/WorkWorkspace'
+import { OrganizationSetup } from './features/organization/OrganizationSetup'
 import { scopeLevel } from './shared/organizationScope'
+import type { OrganizationScopeNode } from './shared/organizationScope'
 
-function routeFromLocation(): { screen: Screen; programId: string | null } {
+function routeFromLocation() {
   const params = new URLSearchParams(window.location.search)
   const value = params.get('screen') ?? (/^#\/forms(?:\?|$)/.test(window.location.hash) ? 'assessment' : null)
   const screen: Screen = value === 'programs' || value === 'assessment' ||
-    value === 'home' || value === 'vendors' || value === 'work' ? value : 'frameworks'
+    value === 'home' || value === 'vendors' || value === 'work' || value === 'organization' ? value : 'frameworks'
   return { screen, programId: readProgramId(window.location.search) }
 }
 
@@ -29,11 +31,17 @@ function AppContent() {
   const [frameworkVisit, setFrameworkVisit] = useState(0)
   const [formsVisit, setFormsVisit] = useState(0)
   const [scope, setScope] = useState({ key: '', id: '' })
+  const [inspection, setInspection] = useState({ key: '', id: '' })
+  const [setupDirectory, setSetupDirectory] = useState<{ key: string; nodes: OrganizationScopeNode[] }>({ key: '', nodes: [] })
   const scopeKey = context ? JSON.stringify([context.tenant.id, context.legal_entity.id, context.actor.id]) : ''
   const hierarchy = context?.scope_hierarchy
   const scopeNodes = hierarchy && hierarchy.current?.id === context?.legal_entity.id ? hierarchy.organization_scopes ?? [] : []
-  const selectedScope = scope.key === scopeKey ? scopeNodes.find(node => node.id === scope.id && node.filterable && scopeLevel(node)) : undefined
+  const requestedScope = scope.key === scopeKey ? scope.id : ''
+  const selectedScope = scopeNodes.find(node => node.id === requestedScope && node.filterable && scopeLevel(node))
   const scopeId = selectedScope?.id ?? ''
+  const inSetup = route.screen === 'organization'
+  const setupNodes = setupDirectory.key === scopeKey ? setupDirectory.nodes : []
+  const inspectedId = inspection.key === scopeKey ? inspection.id : scopeId
   const scopedSurface = route.screen === 'home' ? 'Home risk and loss metrics'
     : route.screen === 'programs' && !route.programId ? 'the Programs catalogue' : ''
   const scopeNote = !context ? 'Sign in to load authorized organization areas.'
@@ -64,14 +72,26 @@ function AppContent() {
     if (screen === 'programs' && programId) location.searchParams.set('program', programId)
     else location.searchParams.delete('program')
     window.history.pushState(null, '', location)
-    setRoute({ screen, programId: screen === 'programs' ? programId ?? null : null })
+    setRoute(routeFromLocation())
+  }
+
+  function inspectArea(id: string) {
+    setInspection({ key: scopeKey, id })
+    if (!id || scopeNodes.some(node => node.id === id && node.filterable)) setScope({ key: scopeKey, id })
+  }
+
+  function changeScope(id: string) {
+    if (inSetup) { inspectArea(id); return }
+    setScope({ key: scopeKey, id })
+
   }
 
   const sessionName = context && (context.actor.name.trim() === context.actor.id ? 'Signed-in account' : context.actor.name)
   const workspaceName = context && (context.tenant.name.trim() === context.tenant.id ? 'Workspace' : context.tenant.name)
   return <>{!context && controls}<DesignShell sessionControls={context ? controls : undefined} sessionName={v1Enabled ? sessionName || undefined : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
     workspaceName={workspaceName || undefined}
-    scopeNodes={scopeNodes} scopeId={scopeId} scopeNote={scopeDescription} onScopeChange={id=>setScope({ key: scopeKey, id })}>
+    scopeNodes={inSetup ? setupNodes : scopeNodes} scopeId={inSetup ? inspectedId : scopeId}
+    scopeNote={inSetup && setupNodes.length ? 'Choose an area to inspect in Organization setup.' : scopeDescription} onScopeChange={changeScope}>
     {['programs', 'frameworks', 'vendors'].includes(route.screen) && new URLSearchParams(window.location.search).get('return_to_work') === 'review' &&
       <a className="text-link" href="?screen=work&work_lane=review">Back to Awaiting my review</a>}
     {['programs', 'vendors'].includes(route.screen) && new URLSearchParams(window.location.search).get('return_to_work') === 'assigned' &&
@@ -86,6 +106,8 @@ function AppContent() {
       : route.screen === 'assessment' ? <AssessmentWorkspace key={formsVisit} onAuthoringDirty={setFormDirty} />
       : route.screen === 'vendors' ? <VendorsWorkspace enabled={v1Enabled} key={scopeKey}/>
       : route.screen === 'work' ? <WorkWorkspace enabled={v1Enabled}/>
+      : route.screen === 'organization' ? <OrganizationSetup key={scopeKey} identityKey={scopeKey} selectedId={inspectedId}
+          onSelect={inspectArea} onDirectory={setSetupDirectory}/>
       : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} onHome={()=>navigate('home')} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}
   </DesignShell></>
 }

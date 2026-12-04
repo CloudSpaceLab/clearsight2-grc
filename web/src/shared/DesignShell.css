@@ -62,7 +62,7 @@
   flex: none;
   justify-content: start;
   gap: 11px;
-  min-width: 160px;
+  min-width: 184px;
   height: 44px;
   margin: 0;
   padding: 0 20px 0 0;
@@ -70,6 +70,7 @@
 }
 .app-shell .topbar .logo-mark { flex: none; transform: none; }
 .app-shell .topbar .logo strong { display: block; font-size: 23px; letter-spacing: -.85px; color: var(--text-primary); }
+.app-shell .topbar .logo small { display: block; font-size: 8px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 .app-shell .topbar .global-search {
   display: inline-flex;
   justify-content: center;
@@ -84,6 +85,12 @@
   border-radius: 11px;
 }
 .app-shell .topbar .global-search span { display: none; }
+.shell-account-name { display: none; }
+@media (min-width: 1440px) {
+  .app-shell .topbar .global-search { justify-content: flex-start; gap: 9px; min-width: 190px; padding-inline: 10px; font-size: 11px; }
+  .app-shell .topbar .global-search span { display: inline; white-space: nowrap; }
+  .app-shell .topbar .shell-account-name { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; color: var(--text-primary); }
+}
 .app-shell .topbar .top-icon { width: 38px; height: 42px; min-width: 0; padding: 0; color: var(--blue); }
 .app-shell .topbar .top-icon::after { display: none; }
 .app-shell .topbar .profile { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -107,15 +114,20 @@
 .app.app-shell .topbar .profile { border: 0; }
 .app-shell .topbar .shell-menu-toggle, .shell-menu-backdrop { display: none; }
 
-@media (max-width: 1199px) {
+@media (max-width: 1250px) {
   .app.app-shell { --shell-rail-width: 220px; }
   .app.app-shell > .topbar { gap: 10px; padding-inline: 20px; }
+  .app-shell .topbar .logo { min-width: 170px; padding-inline-end: 16px; }
+}
+
+@media (min-width: 1024px) and (max-width: 1250px) {
+  .app-shell .topbar .logo small { display: none; }
 }
 
 @media (max-width: 1023px) {
   .app.app-shell { --shell-header-height: 140px; --shell-rail-width: 80px; }
-  .app.app-shell > .topbar { flex-wrap: wrap; align-content: space-between; padding: 10px 20px 12px; gap: 8px; }
-  .app-shell .topbar .logo { border: 0; }
+  .app.app-shell > .topbar { flex-wrap: wrap; align-content: center; padding: 10px 20px 12px; gap: 8px 12px; }
+  .app-shell .topbar .logo { border: 0; min-width: 0; padding-inline-end: 0; }
   .app.app-shell > .sidebar { padding: 22px 10px 14px; }
   .app-shell > .sidebar .nav-item { justify-content: center; padding-inline: 0; }
   .app-shell > .sidebar .nav-item > span, .shell-nav-label, .shell-organization > div { display: none; }
@@ -134,8 +146,10 @@
     background: var(--surface);
   }
   .app-shell .topbar .logo { padding: 0; min-width: 0; }
-  .app.app-shell .topbar .global-search { width: 35px; min-width: 35px; background: transparent; border: 0; }
-  .app-shell .topbar .top-icon:not(.shell-menu-toggle) { width: 35px; }
+  .app-shell .topbar .logo small { display: none; }
+  .app.app-shell .topbar .global-search { width: 44px; min-width: 44px; height: 44px; background: transparent; border: 0; }
+  .app-shell .topbar .top-icon:not(.shell-menu-toggle) { width: 44px; height: 44px; }
+  .app-shell .topbar button[aria-label="Notifications unavailable"] { display: none; }
   .app.app-shell > .sidebar { display: none; position: fixed; left: 0; width: min(286px, 86vw); z-index: 8; }
   .app.app-shell > .sidebar[data-open=true] { display: flex; }
   .app-shell > .sidebar .nav-item { justify-content: start; padding-inline: 12px; }

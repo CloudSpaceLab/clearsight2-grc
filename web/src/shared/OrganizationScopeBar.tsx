@@ -54,6 +54,7 @@ export function OrganizationScopeBar({ nodes, selectedId, onChange, note }: {
         </div>
       </Fragment>
     })}
-    {selectedId && <button type="button" className="organization-scope-reset" onClick={() => clear('', 'branch')}>Clear all</button>}
+    {selectedId && <button type="button" className="organization-scope-reset" aria-label="Clear all" title="Clear all organization scope filters"
+      onClick={() => clear('', 'branch')}><Icon name="filter-clear"/></button>}
   </section>
 }
