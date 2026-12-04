@@ -11,6 +11,7 @@ export type AssessmentReviewReceipt = {
   rationale: string
   groups: GroupDecision[]
   reviewed_by: string
+  reviewer_display_name?: string
   version: number
   created_at: string
   correction_due_at?: string

@@ -126,6 +126,13 @@ function AssessmentDetail({ context, programId, record, headingRef, status, revi
   onMessage: (message: string) => void
 }) {
   const route = new URLSearchParams(window.location.search)
+  const returnControl = route.get('return_control')
+  const returnRisk = route.get('return_risk')
+  const returnScope = route.get('return_scope')
+  const controlReturn = returnRisk && returnScope && returnControl &&
+    record.known_facts?.control_implementation_id === returnControl
+    ? '/?' + new URLSearchParams({ screen: 'risks', risk: returnRisk, scope: returnScope, control: returnControl })
+    : undefined
   const pinnedSubmission = route.get('return_to_work') === 'review' && route.get('request') === record.id ? route.get('submission') : null
   const [mode, setMode] = useState<(typeof tabs)[number][0]>(route.has('submission') && !pinnedSubmission ? 'history' : openSchedules ? 'config' : 'questions')
   const detailTabs = useWorkspaceTabs(['questions', 'config', 'history'] as const, mode, setMode)
@@ -165,7 +172,8 @@ function AssessmentDetail({ context, programId, record, headingRef, status, revi
   }
   return <section className="surface program-response-workspace" aria-label="Selected assessment">
     <div className="surface-heading assessment-detail-heading">
-      <div><div className="eyebrow">{cycle || 'Assessment cycle'} · Request version {record.version}</div>
+      <div>{controlReturn && <a className="text-link" href={controlReturn}>Back to control</a>}
+        <div className="eyebrow">{cycle || 'Assessment cycle'} · Request version {record.version}</div>
         <h2 ref={headingRef} tabIndex={-1}>{record.title}</h2>
         <p>{[template?.name || (record.form_template_version ? `Form version ${record.form_template_version}` : undefined),
           record.recipient?.display_name, `Due ${assessmentDate(record.deadline) || 'unavailable'}`].filter(Boolean).join(' · ')}</p>

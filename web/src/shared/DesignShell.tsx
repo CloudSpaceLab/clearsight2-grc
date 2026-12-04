@@ -6,12 +6,12 @@ import { OrganizationScopeBar } from './OrganizationScopeBar'
 import type { OrganizationScopeNode } from './organizationScope'
 import './DesignShell.css'
 
-export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors' | 'work' | 'organization'
+export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors' | 'work' | 'organization' | 'risks'
 const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
   {label:'Work & Approvals',icon:'check',screen:'work'},
   {label:'Frameworks',icon:'layers',screen:'frameworks'},
   {label:'Programs',icon:'grid',screen:'programs'},{label:'Forms & assessments',icon:'form',screen:'assessment'},
-  {label:'Vendors',icon:'users',screen:'vendors'},{label:'Risk & Losses',icon:'shield'},
+  {label:'Vendors',icon:'users',screen:'vendors'},{label:'Risk & Losses',icon:'risk',screen:'risks'},
   {label:'Privacy',icon:'lock'},{label:'Reports',icon:'chart'}
 ]
 
@@ -90,7 +90,7 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
     </aside>
     <div className="main">
       <main className={screen==='programs' ? 'content program-page' : screen==='assessment' ? 'content assessment-page' : 'content'} id="content">
-        {scopeId && screen !== 'organization' && <p className="organization-scope-note">{scopeNote}</p>}
+        {scopeId && screen !== 'organization' && screen !== 'risks' && <p className="organization-scope-note">{scopeNote}</p>}
         {children}
       </main>
     </div>

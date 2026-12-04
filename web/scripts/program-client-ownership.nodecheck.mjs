@@ -15,6 +15,7 @@ const operations = {
   approveAssessmentSchedule: ['/assessment-schedules/{schedule_id}/approve', 'programs/AssessmentSchedules.tsx', ['/assessment-schedules', "action: 'approve'", 'can_approve']],
   stopAssessmentSchedule: ['/assessment-schedules/{schedule_id}/stop', 'programs/AssessmentSchedules.tsx', ['/assessment-schedules', "action: 'stop'", 'can_stop']],
   createAdoptedAssessment: ['/assessments', 'programs/AdoptedAssessmentDialog.tsx', ['/assessments', 'command<RequestRecord>', 'option?.ready']],
+  startControlTest: ['/control-implementations/{control_id}/tests', 'risks/ControlTestEditor.tsx', ['/control-implementations/', 'command<RequestRecord>', 'form_template_version']],
   reviewProgramAssessment: ['/assessment-reviews/{request_id}', 'programs/AssessmentReview.tsx', ['/assessment-reviews/', 'command', 'expected_version']],
   recordRequirementConclusion: ['/requirement-conclusions/{requirement_id}', 'programs/OverviewPanel.tsx', ['/requirement-conclusions/', 'command<RequirementConclusion>', 'requirement_version', 'review_id', 'can_record']],
 }

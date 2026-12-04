@@ -28,7 +28,7 @@ const icons:Record<IconKey,ReactNode> = {
   filter:<path d="M4 7h16M7 12h10M10 17h4"/>,
   'filter-clear':<path d="M19 8l2-3H3l7 8v6l3-2m3-5 5 5m0-5-5 5"/>,
   info:<><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7h.01"/></>,
-  risk:<><path d="M12 3 2 21h20L12 3Z"/><path d="M12 10v4m0 3h.01"/></>,
+  risk:<path d="M12 3L2 21h20zM12 9v5M12 17h.01"/>,
   clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
   external:<><path d="M14 4h6v6m0-6-9 9"/><path d="M20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1 1-1h6"/></>
 }
