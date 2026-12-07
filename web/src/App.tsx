@@ -66,7 +66,7 @@ function AppContent() {
     const location = new URL(window.location.href)
     location.hash = ''
     location.searchParams.set('screen', screen)
-    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'view', 'scope', 'period', 'period_end']) location.searchParams.delete(key)
+    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'view', 'cycle', 'cycle_risk', 'scope', 'period', 'period_end']) location.searchParams.delete(key)
     if (screen === 'risks' && scopeId) location.searchParams.set('scope', scopeId)
     location.searchParams.delete('return_to_work')
     location.searchParams.delete('work_lane')
@@ -90,7 +90,7 @@ function AppContent() {
     setScope({ key: scopeKey, id })
     if (route.screen !== 'risks') return
     const location = new URL(window.location.href)
-    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'scope']) location.searchParams.delete(key)
+    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'cycle', 'cycle_risk', 'scope']) location.searchParams.delete(key)
     if (id) location.searchParams.set('scope', id)
     window.history.pushState(null, '', location)
     setRoute(routeFromLocation())

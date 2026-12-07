@@ -15,6 +15,8 @@ import { ControlTestEditor } from './ControlTestEditor'
 import { ControlTestRecord } from './ControlTestRecord'
 import { RiskContextEditor } from './RiskContextEditor'
 import { ControlRelationships } from './ControlRelationships'
+import { RcsaWorkspace } from './RcsaWorkspace'
+import { RcsaCycleEditor } from './RcsaCycleEditor'
 import { createRisk, linkRiskControl, listRisks, readControl, readControlCandidates, readRisk, residualPosition } from './riskApi'
 import type { LinkedControl, Risk, RiskFields, RiskRecord } from './riskApi'
 import './riskWorkspace.css'
@@ -38,6 +40,8 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
 }) {
   const { context, loading } = useV1Session()
   const [editing, setEditing] = useState(false)
+  const [creatingCycle, setCreatingCycle] = useState(false)
+  const createCycleButton = useRef<HTMLButtonElement>(null)
   const [losses, setLosses] = useState<LossSnapshot>()
   const url = new URLSearchParams(window.location.search)
   const [days, setDays] = useState(() => {
@@ -52,6 +56,10 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
   if (scope) overview.set('scope', scope.id)
   if (url.has('period')) overview.set('period', String(days))
   if (endDate) overview.set('period_end', endDate)
+  const rcsa = url.get('view') === 'rcsa' && !riskId
+  const rcsaCycle = rcsa ? url.get('cycle') || '' : ''
+  const rcsaRoute = new URLSearchParams(overview)
+  rcsaRoute.set('view', 'rcsa')
   function changePeriod(value: number) {
     const next = new URL(window.location.href)
     next.searchParams.set('period', String(value))
@@ -60,12 +68,13 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
     setDays(value)
   }
 
-  return <section className={`risk-workspace${riskId ? '' : ' risk-overview'}`}>
-    {!controlId && !(riskId && url.get('edit') === 'context') && <header className="risk-heading">
-      <div>{!riskId && <span className="risk-eyebrow">Operational risk</span>}
-        <h1>{riskId ? 'Risk & Losses' : 'Risk & losses'}</h1>
-        <p>{riskId ? path : 'Risk ratings, control effectiveness and recorded losses.'}</p></div>
-      {!riskId && <div className="risk-heading-actions">
+  return <section className={`risk-workspace${riskId ? '' : ' risk-overview'}${rcsa && !rcsaCycle ? ' rcsa-overview' : ''}`}>
+    {!rcsaCycle && !controlId && !(riskId && url.get('edit') === 'context') && <header className="risk-heading">
+      <div>{!riskId && <span className="risk-eyebrow">{rcsa ? 'RCSA' : 'Operational risk'}</span>}
+        <h1>{rcsa ? 'Risk & control self-assessments' : riskId ? 'Risk & Losses' : 'Risk & losses'}</h1>
+        <p>{rcsa ? 'First-line assessments, independent challenge and approved risk ratings.' : riskId ? path : 'Risk ratings, control effectiveness and recorded losses.'}</p></div>
+      {rcsa && <button ref={createCycleButton} className="button primary" type="button" disabled={!scope || !context} aria-haspopup="dialog" onClick={() => setCreatingCycle(true)}><Icon name="plus"/>Create cycle</button>}
+      {!riskId && !rcsa && <div className="risk-heading-actions">
         <button type="button" className="risk-insights-button" disabled><Icon name="chart"/>Risk insights</button>
         <button type="button" className="button" disabled>Record loss</button>
         <button ref={addRisk} type="button" className="button primary" disabled={!scope} aria-haspopup="dialog" onClick={() => setEditing(true)}><Icon name="plus"/>Add risk</button>
@@ -73,14 +82,19 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
       </div>}
       {scope && riskId && !controlId && <a className="button" href={riskHref(scope.id)}><Icon name="next"/>Back to risks</a>}
     </header>}
-    {!riskId && <nav className="risk-navigation" aria-label="Risk & Losses">
-      <a href={`?${overview}`} aria-current="page">Overview</a>
-      <span aria-disabled="true">RCSA</span><span aria-disabled="true">Key indicators</span>
+    {rcsa && !rcsaCycle && creatingCycle && scope && context && <RcsaCycleEditor key={scope.id} scope={scope.id}
+      owner={context.actor.name} href={`?${rcsaRoute}`} onClose={() => { setCreatingCycle(false); requestAnimationFrame(() => createCycleButton.current?.focus()) }}/>}
+    {!riskId && !rcsaCycle && <nav className="risk-navigation" aria-label="Risk & Losses">
+      <a href={`?${overview}`} aria-current={rcsa ? undefined : 'page'}>Overview</a>
+      <a href={`?${rcsaRoute}`} aria-current={rcsa ? 'page' : undefined}>RCSA</a><span aria-disabled="true">Key indicators</span>
       <span aria-disabled="true">Loss events</span>
       <span aria-disabled="true">Controls</span>
     </nav>}
     {!context ? <p role="status">{loading ? 'Checking sign-in status…' : 'Sign in to open the risk register.'}</p>
-      : !scope ? <p role="status">{requestedScope ? 'This organization area is unavailable to your account.' : 'Choose a branch, department or unit from the scope selector.'}</p>
+      : rcsa && !requestedScope ? <RcsaWorkspace scope={scope?.id} nodes={nodes} area={path} cycleId={rcsaCycle} selectedRiskId={url.get('cycle_risk') || ''} href={`?${rcsaRoute}`}/>
+      : !scope ? <p role="status">{requestedScope ? 'This organization area is unavailable to your account.' : 'Choose a branch, department or unit from the scope selector.'}
+        {rcsaCycle && <>{' '}<a href={`?${new URLSearchParams({ screen: 'risks', view: 'rcsa', cycle: rcsaCycle })}`}>Open assigned cycle</a></>}</p>
+      : rcsa ? <RcsaWorkspace scope={scope.id} nodes={nodes} area={path} cycleId={rcsaCycle} selectedRiskId={url.get('cycle_risk') || ''} href={`?${rcsaRoute}`}/>
       : riskId ? <RiskDetails key={riskId} scopeId={scope.id} riskId={riskId} controlId={controlId} actorId={context.actor.id} nodes={nodes}/>
       : <RiskRegister key={scope.id} scopeId={scope.id} owner={context.actor.name} path={path} nodes={nodes} editing={editing}
         onCloseEditor={() => { setEditing(false); addRisk.current?.focus() }}
@@ -182,6 +196,12 @@ function RiskRegister({ scopeId, owner, path, nodes, editing, onCloseEditor, los
   const [saveError, setSaveError] = useState('')
   const [busy, setBusy] = useState(false)
   const editor = useRef<HTMLDialogElement>(null)
+  const registerHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (window.location.hash !== '#risk-register') return
+    registerHeading.current?.focus({ preventScroll: true })
+    registerHeading.current?.scrollIntoView({ block: 'start' })
+  }, [scopeId])
   useEffect(() => {
     if (editing && !editor.current?.open) editor.current?.showModal()
   }, [editing])
@@ -264,7 +284,7 @@ function RiskRegister({ scopeId, owner, path, nodes, editing, onCloseEditor, los
       </section>
     </div>
     <section className="risk-register">
-    <header className="risk-panel-heading"><h2>Risk register{complete && <small>{page.items.length}</small>}</h2><p>{path}</p></header>
+    <header className="risk-panel-heading"><h2 id="risk-register" ref={registerHeading} tabIndex={-1}>Risk register{complete && <small>{page.items.length}</small>}</h2><p>{path}</p></header>
     {editing && <dialog ref={editor} className="risk-panel risk-editor" aria-labelledby="risk-editor-title" onCancel={event => { event.preventDefault(); if (!busy) closeEditor() }}>
       <form onSubmit={save}>
       <h3 id="risk-editor-title">Add risk</h3><p>Owner when saved: {owner}</p>
