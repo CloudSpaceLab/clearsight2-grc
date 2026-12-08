@@ -66,6 +66,10 @@ export function ProgramAssessments({ context, programId, requests, reviews, revi
   function select(id: string) {
     onSelect(id)
     const url = new URL(assessmentHref(programId, id), window.location.origin)
+    for (const key of ['indicator_return', 'branch_return_to', 'return_control', 'return_risk', 'return_scope']) {
+      const value = new URLSearchParams(window.location.search).get(key)
+      if (value) url.searchParams.set(key, value)
+    }
     window.history.replaceState(null, '', url)
     requestAnimationFrame(() => detailHeading.current?.focus())
   }

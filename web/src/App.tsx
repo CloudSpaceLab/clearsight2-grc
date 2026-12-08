@@ -12,6 +12,8 @@ import { VendorsWorkspace } from './features/vendors/VendorsWorkspace'
 import { WorkWorkspace } from './features/work/WorkWorkspace'
 import { OrganizationSetup } from './features/organization/OrganizationSetup'
 import { RiskWorkspace } from './features/risks/RiskWorkspace'
+import { BranchInsights } from './features/risks/BranchInsights'
+import { BranchFollowup } from './features/risks/BranchFollowup'
 import { scopeLevel } from './shared/organizationScope'
 import type { OrganizationScopeNode } from './shared/organizationScope'
 
@@ -19,7 +21,7 @@ function routeFromLocation() {
   const params = new URLSearchParams(window.location.search)
   const value = params.get('screen') ?? (/^#\/forms(?:\?|$)/.test(window.location.hash) ? 'assessment' : null)
   const screen: Screen = value === 'programs' || value === 'assessment' ||
-    value === 'home' || value === 'vendors' || value === 'work' || value === 'organization' || value === 'risks' ? value : 'frameworks'
+    value === 'home' || value === 'vendors' || value === 'work' || value === 'organization' || value === 'risks' || value === 'reports' ? value : 'frameworks'
   return { screen, programId: readProgramId(window.location.search), scope: params.get('scope') || '',
     riskId: params.get('risk') || '', controlId: params.get('control') || '' }
 }
@@ -38,14 +40,14 @@ function AppContent() {
   const scopeKey = context ? JSON.stringify([context.tenant.id, context.legal_entity.id, context.actor.id]) : ''
   const hierarchy = context?.scope_hierarchy
   const scopeNodes = hierarchy && hierarchy.current?.id === context?.legal_entity.id ? hierarchy.organization_scopes ?? [] : []
-  const requestedScope = route.screen === 'risks' ? route.scope : scope.key === scopeKey ? scope.id : ''
+  const requestedScope = route.screen === 'risks' || route.screen === 'reports' ? route.scope : scope.key === scopeKey ? scope.id : ''
   const selectedScope = scopeNodes.find(node => node.id === requestedScope && node.filterable && scopeLevel(node))
   const scopeId = selectedScope?.id ?? ''
   const inSetup = route.screen === 'organization'
   const setupNodes = setupDirectory.key === scopeKey ? setupDirectory.nodes : []
   const inspectedId = inspection.key === scopeKey ? inspection.id : scopeId
   const scopedSurface = route.screen === 'home' ? 'Home risk and loss metrics'
-    : route.screen === 'programs' && !route.programId ? 'the Programs catalogue' : route.screen === 'risks' ? 'the risk register' : ''
+    : route.screen === 'programs' && !route.programId ? 'the Programs catalogue' : route.screen === 'reports' ? 'KRI reporting' : route.screen === 'risks' ? 'the risk register' : ''
   const scopeNote = !context ? 'Sign in to load authorized organization areas.'
     : !scopeNodes.some(node => node.filterable && scopeLevel(node)) ? 'There are no selectable organization areas for this account.'
     : scopedSurface ? `Organization scope applies to ${scopedSurface}.`
@@ -66,8 +68,8 @@ function AppContent() {
     const location = new URL(window.location.href)
     location.hash = ''
     location.searchParams.set('screen', screen)
-    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'view', 'cycle', 'cycle_risk', 'scope', 'period', 'period_end']) location.searchParams.delete(key)
-    if (screen === 'risks' && scopeId) location.searchParams.set('scope', scopeId)
+    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'view', 'cycle', 'cycle_risk', 'indicator', 'branch_return', 'scope', 'period', 'period_end']) location.searchParams.delete(key)
+    if ((screen === 'risks' || screen === 'reports') && scopeId) location.searchParams.set('scope', scopeId)
     location.searchParams.delete('return_to_work')
     location.searchParams.delete('work_lane')
     if (screen !== 'programs') location.searchParams.delete('program_search')
@@ -88,9 +90,9 @@ function AppContent() {
   function changeScope(id: string) {
     if (inSetup) { inspectArea(id); return }
     setScope({ key: scopeKey, id })
-    if (route.screen !== 'risks') return
+    if (route.screen !== 'risks' && route.screen !== 'reports') return
     const location = new URL(window.location.href)
-    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'cycle', 'cycle_risk', 'scope']) location.searchParams.delete(key)
+    for (const key of ['risk', 'control', 'test', 'response', 'correct', 'edit', 'cycle', 'cycle_risk', 'indicator', 'branch_return', 'scope']) location.searchParams.delete(key)
     if (id) location.searchParams.set('scope', id)
     window.history.pushState(null, '', location)
     setRoute(routeFromLocation())
@@ -98,6 +100,14 @@ function AppContent() {
 
   const sessionName = context && (context.actor.name.trim() === context.actor.id ? 'Signed-in account' : context.actor.name)
   const workspaceName = context && (context.tenant.name.trim() === context.tenant.id ? 'Workspace' : context.tenant.name)
+  const indicatorReturn = new URLSearchParams(window.location.search).get('indicator_return') || ''
+  const indicatorDestination = new URLSearchParams(indicatorReturn)
+  const branchReturn = new URLSearchParams(window.location.search).get('branch_return_to') || ''
+  const branchDestination = new URLSearchParams(branchReturn)
+  const validBranchReturn = branchReturn.startsWith('?') && branchDestination.get('screen') === 'risks' &&
+    branchDestination.get('view') === 'indicators' && !!branchDestination.get('branch_return') && !!branchDestination.get('scope') && !branchReturn.includes('#')
+  const validIndicatorReturn = indicatorReturn.startsWith('?') && indicatorDestination.get('screen') === 'risks' &&
+    indicatorDestination.get('view') === 'indicators' && !!indicatorDestination.get('indicator') && !indicatorReturn.includes('#')
   return <>{!context && controls}<DesignShell sessionControls={context ? controls : undefined} sessionName={v1Enabled ? sessionName || undefined : undefined} screen={route.screen} onNavigate={screen => navigate(screen)}
     workspaceName={workspaceName || undefined}
     scopeNodes={inSetup ? setupNodes : scopeNodes} scopeId={inSetup ? inspectedId : scopeId}
@@ -106,6 +116,8 @@ function AppContent() {
       <a className="text-link" href="?screen=work&work_lane=review">Back to Awaiting my review</a>}
     {['programs', 'vendors'].includes(route.screen) && new URLSearchParams(window.location.search).get('return_to_work') === 'assigned' &&
       <a className="text-link" href="?screen=work&work_lane=assigned">Back to Assigned to me</a>}
+    {route.screen === 'programs' && validIndicatorReturn && <a className="text-link" href={indicatorReturn}>Back to indicator</a>}
+    {route.screen === 'programs' && validBranchReturn && <a className="text-link" href={branchReturn}>Back to branch return</a>}
     {route.screen === 'home' ? <HomeWorkspace onNavigate={screen => navigate(screen)} organizationScope={selectedScope} />
       : route.screen === 'programs'
         ? <ProgramWorkspace key={`${context?.actor.id || 'signed-out'}:${route.programId}`} programId={route.programId} organizationScopeId={scopeId}
@@ -115,9 +127,12 @@ function AppContent() {
             openFrameworks={() => navigate('frameworks')} />
       : route.screen === 'assessment' ? <AssessmentWorkspace key={formsVisit} onAuthoringDirty={setFormDirty} />
       : route.screen === 'vendors' ? <VendorsWorkspace enabled={v1Enabled} key={scopeKey}/>
-      : route.screen === 'work' ? <WorkWorkspace enabled={v1Enabled}/>
+      : route.screen === 'work' ? (new URLSearchParams(location.search).get('kri_followup')
+        ? <BranchFollowup id={new URLSearchParams(location.search).get('kri_followup')!}/>
+        : <WorkWorkspace enabled={v1Enabled}/>)
       : route.screen === 'organization' ? <OrganizationSetup key={scopeKey} identityKey={scopeKey} selectedId={inspectedId}
           onSelect={inspectArea} onDirectory={setSetupDirectory}/>
+      : route.screen === 'reports' ? <section className="risk-workspace risk-overview kri-workspace"><BranchInsights key={`${scopeKey}:${route.scope}`} scope={selectedScope?.id} href={`?screen=risks&view=indicators${selectedScope ? `&scope=${selectedScope.id}` : ''}`}/></section>
       : route.screen === 'risks' ? <RiskWorkspace key={JSON.stringify([scopeKey, route.scope, route.riskId, route.controlId])}
           scope={selectedScope} requestedScope={route.scope} riskId={route.riskId} controlId={route.controlId}/>
       : v1Enabled ? <V1FrameworkLibrary onDirty={setFormDirty} onHome={()=>navigate('home')} key={`${context?.tenant.id||''}:${context?.legal_entity.id||''}:${context?.actor.id||''}:${frameworkVisit}`}/> : <FrameworkLibrary key={frameworkVisit}/>}

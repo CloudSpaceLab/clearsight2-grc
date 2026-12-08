@@ -2,6 +2,8 @@ import type { OrganizationHierarchy } from '../../shared/organizationScope'
 
 export type V1Context = { tenant: { id: string; name: string }; legal_entity: { id: string; name: string }; actor: { id: string; name: string }; scope_hierarchy?: OrganizationHierarchy; demo_mode?: boolean; mode: string }
 export type Answer = {
+ availability?: "UNAVAILABLE" | "NOT_APPLICABLE"
+ availability_reason?: string
   text?: string
   values?: string[]
   artifact_ids?: string[]
@@ -9,6 +11,8 @@ export type Answer = {
 }
 export type VisibilityCondition = { field_id: string; operator: 'EQUALS' | 'NOT_EQUALS' | 'IN' | 'NOT_IN' | 'ANSWERED'; values?: string[] }
 export type Field = {
+ allow_unavailable?: boolean
+ allow_not_applicable?: boolean
   id: string
   label: string
   type: string

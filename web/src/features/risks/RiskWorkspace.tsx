@@ -4,7 +4,7 @@ import { Icon } from '../../shared/Icons'
 import { scopeLevel, scopePath } from '../../shared/organizationScope'
 import type { OrganizationScopeNode } from '../../shared/organizationScope'
 import { useV1Session } from '../programs/V1Session'
-import { scoped, v1 } from '../programs/v1Client'
+import { scoped, v1, V1Error } from '../programs/v1Client'
 import type { AssessmentWorkspace, V1Context } from '../programs/v1Client'
 import { assessmentHref, assessmentReviewFor } from '../programs/assessmentResponseModel'
 import type { AssessmentReviewReceipt } from '../programs/assessmentResponseModel'
@@ -17,6 +17,8 @@ import { RiskContextEditor } from './RiskContextEditor'
 import { ControlRelationships } from './ControlRelationships'
 import { RcsaWorkspace } from './RcsaWorkspace'
 import { RcsaCycleEditor } from './RcsaCycleEditor'
+import { RiskIndicators } from './RiskIndicators'
+import { BranchCycleEditor } from './BranchCycleEditor'
 import { createRisk, linkRiskControl, listRisks, readControl, readControlCandidates, readRisk, residualPosition } from './riskApi'
 import type { LinkedControl, Risk, RiskFields, RiskRecord } from './riskApi'
 import './riskWorkspace.css'
@@ -30,6 +32,11 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ').toLowerCase(
 
 function riskHref(scope: string, risk?: string, control?: string) {
   const params = new URLSearchParams({ screen: 'risks', scope })
+  const current = new URLSearchParams(window.location.search)
+  for (const key of ['period', 'period_end']) {
+    const value = current.get(key)
+    if (value) params.set(key, value)
+  }
   if (risk) params.set('risk', risk)
   if (control) params.set('control', control)
   return `?${params}`
@@ -41,6 +48,7 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
   const { context, loading } = useV1Session()
   const [editing, setEditing] = useState(false)
   const [creatingCycle, setCreatingCycle] = useState(false)
+  const [branchAuthority, setBranchAuthority] = useState<{ key: string; allowed: boolean; message?: string }>()
   const createCycleButton = useRef<HTMLButtonElement>(null)
   const [losses, setLosses] = useState<LossSnapshot>()
   const url = new URLSearchParams(window.location.search)
@@ -60,6 +68,55 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
   const rcsaCycle = rcsa ? url.get('cycle') || '' : ''
   const rcsaRoute = new URLSearchParams(overview)
   rcsaRoute.set('view', 'rcsa')
+  const indicators = url.get('view') === 'indicators' && !riskId
+  const library = indicators && url.get('kri') === 'library'
+  const indicator = indicators && !library ? url.get('indicator') || '' : ''
+  const branchReturns = indicators && !library && !indicator && url.get('kri') !== 'continuous'
+  const branchReturnId = branchReturns ? url.get('branch_return') || '' : ''
+  const [rehearsalPeople,setRehearsalPeople]=useState<{id:string;name:string}[]>([])
+  useEffect(()=>{
+    if(!context)return
+    const controller=new AbortController()
+    void v1<{items:{principal_id:string;display_name:string}[];has_more?:boolean}>('/api/v1/forms/recipient-candidates?limit=50',{signal:controller.signal}).then(page=>{
+      if(!controller.signal.aborted)setRehearsalPeople(page.items.map(item=>({id:item.principal_id,name:item.display_name})))
+    }).catch(()=>{if(!controller.signal.aborted)setRehearsalPeople([])})
+    return()=>controller.abort()
+  },[context?.actor.id,context?.legal_entity.id])
+  const canRehearseBranchCycle = !!context && !!scope && scopeLevel(scope)==='branch'
+  const actorId = context?.actor.id
+  const entityId = context?.legal_entity.id
+  const authorityKey = (branchReturns || library) && !branchReturnId && canRehearseBranchCycle && actorId && entityId
+    ? JSON.stringify([context?.tenant.id, entityId, actorId, scope.id]) : ''
+  const currentAuthority = authorityKey && branchAuthority?.key === authorityKey ? branchAuthority : undefined
+  useEffect(() => {
+    if (!authorityKey || !actorId || !entityId) return
+    const controller = new AbortController()
+    type Principal = { id: string; display_name?: string }
+    void v1<{ principal?: Principal; candidate_principals?: Principal[] }>('/api/v1/authority/resolve', {
+      method: 'POST', signal: controller.signal, body: JSON.stringify({
+        object_type: 'LEGAL_ENTITY', object_id: entityId, responsibility: 'ACCOUNTABLE_OWNER', materiality: 3,
+        decision_type: 'branch-kri.cycle.create',
+      }),
+    }).then(result => {
+      if (controller.signal.aborted) return
+      const allowed = result.principal?.id === actorId || !!result.candidate_principals?.some(candidate => candidate.id === actorId)
+      const name = result.principal?.display_name
+      setBranchAuthority({ key: authorityKey, allowed, message: allowed ? undefined :
+        name ? `The current cycle creation route is assigned to ${name}.` : 'Your account is not authorized to create reporting cycles.' })
+    }).catch(error => {
+      if (controller.signal.aborted) return
+      setBranchAuthority({ key: authorityKey, allowed: false, message: error instanceof V1Error && error.status === 422
+        ? 'No eligible cycle creator is configured for this organization.' : 'Cycle creation authority could not be verified.' })
+    })
+    return () => controller.abort()
+  }, [authorityKey, actorId, entityId])
+  const branchCycleStatus = authorityKey
+    ? currentAuthority?.message || (currentAuthority?.allowed
+      ? 'Choose a published definition and assign the reporting branch.' : 'Checking who can create a reporting cycle…')
+    : 'Reporting cycle creation is currently unavailable.'
+  const indicatorsRoute = new URLSearchParams({ screen: 'risks', view: 'indicators' })
+  if (requestedScope) indicatorsRoute.set('scope', requestedScope)
+  const indicatorsHref = `?${indicatorsRoute}`
   function changePeriod(value: number) {
     const next = new URL(window.location.href)
     next.searchParams.set('period', String(value))
@@ -68,13 +125,22 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
     setDays(value)
   }
 
-  return <section className={`risk-workspace${riskId ? '' : ' risk-overview'}${rcsa && !rcsaCycle ? ' rcsa-overview' : ''}`}>
-    {!rcsaCycle && !controlId && !(riskId && url.get('edit') === 'context') && <header className="risk-heading">
-      <div>{!riskId && <span className="risk-eyebrow">{rcsa ? 'RCSA' : 'Operational risk'}</span>}
-        <h1>{rcsa ? 'Risk & control self-assessments' : riskId ? 'Risk & Losses' : 'Risk & losses'}</h1>
-        <p>{rcsa ? 'First-line assessments, independent challenge and approved risk ratings.' : riskId ? path : 'Risk ratings, control effectiveness and recorded losses.'}</p></div>
+  if (branchReturns && url.get('kri') === 'cycle' && currentAuthority?.allowed && scope) {
+    return <BranchCycleEditor key={scope.id} branchId={scope.id} branch={scope.name} people={rehearsalPeople} href={indicatorsHref}/>
+  }
+
+  return <section className={`risk-workspace${riskId ? '' : ' risk-overview'}${indicators ? ' kri-workspace' : ''}${rcsa && !rcsaCycle ? ' rcsa-overview' : ''}`}>
+    {!branchReturnId && !rcsaCycle && !indicator && !controlId && url.get('kri') !== 'insights' && !(riskId && url.get('edit') === 'context') && <header className="risk-heading">
+      <div>{!riskId && <span className="risk-eyebrow">{library ? 'KRI configuration' : indicators && !branchReturns ? 'KRI / KCI' : rcsa ? 'RCSA' : 'Operational risk'}</span>}
+        <h1>{url.get('kri') === 'insights' ? 'Branch insights' : branchReturns ? 'Branch KRI returns' : library ? 'Branch KRI question library' : indicators ? 'Key indicators' : rcsa ? 'Risk & control self-assessments' : riskId ? 'Risk & Losses' : 'Risk & losses'}</h1>
+        <p>{branchReturns ? 'Collect branch returns, review exceptions and track follow-up.' : library ? 'Source-linked definitions, conditional questions and exception rules.' : indicators ? 'Monitor thresholds, trends and missing readings.' : rcsa ? 'First-line assessments, independent challenge and approved risk ratings.' : riskId ? path : 'Risk ratings, control effectiveness and recorded losses.'}</p></div>
+      {indicators && !branchReturns && !library && <div className="risk-heading-actions"><a className="button" href={indicatorsHref}>Monthly branch returns</a><button className="button primary" disabled title="Define and independently approve monitoring checks in the Program workflow"><Icon name="plus"/>Add indicator</button><button className="button" disabled><Icon name="form"/>Copilot</button></div>}
+      {library && (currentAuthority?.allowed ? <a className="button primary" href={`${indicatorsHref}&kri=cycle`}>Create reporting cycle</a> : <button className="button primary" disabled title={branchCycleStatus}>Create reporting cycle</button>)}
+      {branchReturns && url.get('kri') !== 'insights' && !branchReturnId && context && (!requestedScope || scope) && (currentAuthority?.allowed
+        ? <a className="button primary" href={`${indicatorsHref}&kri=cycle`}><Icon name="plus"/>New reporting cycle</a>
+        : <button type="button" className="button primary" disabled aria-describedby="branch-cycle-status"><Icon name="plus"/>New reporting cycle</button>)}
       {rcsa && <button ref={createCycleButton} className="button primary" type="button" disabled={!scope || !context} aria-haspopup="dialog" onClick={() => setCreatingCycle(true)}><Icon name="plus"/>Create cycle</button>}
-      {!riskId && !rcsa && <div className="risk-heading-actions">
+      {!riskId && !rcsa && !indicators && <div className="risk-heading-actions">
         <button type="button" className="risk-insights-button" disabled><Icon name="chart"/>Risk insights</button>
         <button type="button" className="button" disabled>Record loss</button>
         <button ref={addRisk} type="button" className="button primary" disabled={!scope} aria-haspopup="dialog" onClick={() => setEditing(true)}><Icon name="plus"/>Add risk</button>
@@ -84,14 +150,15 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
     </header>}
     {rcsa && !rcsaCycle && creatingCycle && scope && context && <RcsaCycleEditor key={scope.id} scope={scope.id}
       owner={context.actor.name} href={`?${rcsaRoute}`} onClose={() => { setCreatingCycle(false); requestAnimationFrame(() => createCycleButton.current?.focus()) }}/>}
-    {!riskId && !rcsaCycle && <nav className="risk-navigation" aria-label="Risk & Losses">
+    {!riskId && !rcsaCycle && !indicators && <nav className="risk-navigation" aria-label="Risk & Losses">
       <a href={`?${overview}`} aria-current={rcsa ? undefined : 'page'}>Overview</a>
-      <a href={`?${rcsaRoute}`} aria-current={rcsa ? 'page' : undefined}>RCSA</a><span aria-disabled="true">Key indicators</span>
+      <a href={`?${rcsaRoute}`} aria-current={rcsa ? 'page' : undefined}>RCSA</a><a href={indicatorsHref}>Key indicators</a>
       <span aria-disabled="true">Loss events</span>
       <span aria-disabled="true">Controls</span>
     </nav>}
     {!context ? <p role="status">{loading ? 'Checking sign-in status…' : 'Sign in to open the risk register.'}</p>
       : rcsa && !requestedScope ? <RcsaWorkspace scope={scope?.id} nodes={nodes} area={path} cycleId={rcsaCycle} selectedRiskId={url.get('cycle_risk') || ''} href={`?${rcsaRoute}`}/>
+      : indicators && (!requestedScope || scope) ? <RiskIndicators key={`${scope?.id ?? ''}:${indicator}:${library}:${branchReturns}:${branchReturnId}`} scope={scope?.id} area={path} href={indicatorsHref} check={indicator} library={library} branchReturns={branchReturns} returnId={branchReturnId} branchCycleStatus={branchCycleStatus}/>
       : !scope ? <p role="status">{requestedScope ? 'This organization area is unavailable to your account.' : 'Choose a branch, department or unit from the scope selector.'}
         {rcsaCycle && <>{' '}<a href={`?${new URLSearchParams({ screen: 'risks', view: 'rcsa', cycle: rcsaCycle })}`}>Open assigned cycle</a></>}</p>
       : rcsa ? <RcsaWorkspace scope={scope.id} nodes={nodes} area={path} cycleId={rcsaCycle} selectedRiskId={url.get('cycle_risk') || ''} href={`?${rcsaRoute}`}/>

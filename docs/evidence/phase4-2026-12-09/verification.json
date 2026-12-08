@@ -1,0 +1,100 @@
+{
+  "verified_on": "2026-12-09",
+  "scope": "Ikeja Branch",
+  "synthetic_staging_only": true,
+  "runtime": {
+    "verifiedOn": "2026-12-09",
+    "frontend": "http://127.0.0.1:5277",
+    "backend": "http://127.0.0.1:8264",
+    "image": "sha256:3d4ca023c574dbdfde8638dd18492ae736da503f50ec0ff3693a556686bd7faa",
+    "running": true,
+    "isolatedDatabase": "clearsight_risk_losses_20261203",
+    "databaseVerified": true,
+    "commandAuthorizationEnforced": true,
+    "externalDeliveryDisabled": true,
+    "temporaryPolicyAdminAbsent": true,
+    "frontendBranch": "0y3/Me/risk-losses-v215",
+    "frontendHead": "eff76b1b75785bbebc8ee5251ab789c1153eac80",
+    "backendBranch": "0y3/Me/risk-losses-v215-backend",
+    "backendHead": "1380c8fab1714e3b6951ecdaaf68a9ff0883bee1",
+    "codeIsUncommitted": true
+  },
+  "visual_comparison": {
+    "verified_on": "2026-12-09",
+    "reviewer": "Codex",
+    "synthetic_staging_only": true,
+    "paired_views": 54,
+    "viewports": [
+      [
+        1163,
+        678
+      ],
+      [
+        768,
+        900
+      ],
+      [
+        390,
+        844
+      ]
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "heading_style_mismatches": [],
+    "page_overflow": [],
+    "limitations": [
+      "Synthetic record values and names differ from prototype sample content. Shared Home navigation is preserved. Search, notifications and Copilot retain honest unavailable states.",
+      "CRO can read native indicator results; assigned Evidence Respondent can read source answers. No new source-reader permission granted.",
+      "Operational units, conditional interpretations and bank thresholds require separate bank content approval."
+    ]
+  },
+  "saved_records": {
+    "completed_return": "01a257b9-93f3-7e50-9bf0-66be07ebed99",
+    "approved_question_revision": 9,
+    "demonstration_policy": "STAGING-KRI-3-CCO",
+    "respondent": "Program Owner",
+    "independent_reviewer": "Internal Auditor",
+    "policy_owner": "Chief Risk Officer",
+    "policy_approver": "Chief Compliance Officer",
+    "responses": 2,
+    "review_events": 4,
+    "questions_accounted_for": 51,
+    "recorded": 49,
+    "not_applicable": 2,
+    "exceptions": 2,
+    "accepted_power_hours": 3
+  },
+  "verification": [
+    "Browser submission, independent correction, resubmission and approval preserved",
+    "51-row export and immutable document version/hash preserved",
+    "Self-review denied and out-of-scope return/document/follow-up denied",
+    "Accepted reporting retained until independent correction approval",
+    "Follow-up implemented by Program Owner and independently verified PASS by Internal Auditor",
+    "CRO saved native result and Evidence Respondent exact source answer/history verified",
+    "Optional Program revision pin, stale/unavailable Program denial, duplicate prevention and exact return verified",
+    "Approved-versus-draft definition selection and wizard recovery/cancel verified"
+  ],
+  "checks_passed": [
+    "V2 npm run build",
+    "V2 issue-scope node tests",
+    "V1 go test -tags postgres ./internal/formcontract ./internal/evidence ./internal/branchkri ./internal/httpapi ./internal/monitoring",
+    "V1 copyQuality.test.ts",
+    "Focused saved-record browser checks; no new cycles in final reconfirmation"
+  ],
+  "operational_acceptance": "Pending bank approval of interpretations, units and thresholds; no operational data or illustrative production thresholds installed.",
+  "local_evidence_folder": ".local/demo-packages/2026-12-08-phase4-remaining",
+  "receipt_sha256": {
+    "verification-summary.json": "482f7836162e703e609710aee82f2af116ba5e7c332b499bcbf55addc1aa1692",
+    "runtime-verification.json": "1994bbae6c3400b04d110a95a09103a07f64a6e44e98d6523ddcf907f61e8c88",
+    "august-lifecycle-verification.json": "a87ee69b18daef11ba9ed962eb594e2c353226836544cc96c2e1d0033a571d8d",
+    "post-approval-correction.json": "596d6a91698bb1c2bb4add12227cef1af5a4cbe649b9d9be71e235dbab53f3c0",
+    "followup-verification.json": "723bc21c54923ffd58cf5ce74b9e29de802a02fdf53a399ea7802fe3f3387f30",
+    "new-followup-policy.json": "9f857d9dc3843ed3e4cf9b855978ad8b1c3f4a4409a822aa3bba3eb6a34a46a7",
+    "native-browser-verification.json": "394b2f13788e19a8b469db49b9ee0b0481f8afc8e021be2037c88b73761a863e",
+    "program-context-verification.json": "e0543c92e74ece6260cd16f2d0dd7c14455933cbbf0d026dbbc2b03afb353868",
+    "published-revision-regression.json": "ca777466298324496b7be06fb0353f6aeefc7cba28c6897177c3f1fc2982fdb1",
+    "wizard-draft-verification.json": "aa56cc9686c6a526d8f4d75d1e54bc8dc730ce147d4030914abc22ca02ebcbfe"
+  }
+}

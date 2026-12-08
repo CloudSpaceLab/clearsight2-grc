@@ -24,7 +24,7 @@ export function filterIssues(items:MatterAggregate[],term:string,status:string,o
   return items.filter(r=>(!status||r.matter.status===status)&&(!owner||(owner==='mine'?r.matter.owner_principal_id===actorId:owner==='unassigned'?!r.matter.owner_principal_id:isIssueOverdue(r.matter,now)))&&`${r.matter.reference} ${r.matter.title} ${r.matter.summary}`.toLowerCase().includes(query))
 }
 export function verifyIssueScope(record:IssueRecord,programId:string,tenantId:string,entityId:string) {
-  if(!record?.matter?.id||record.matter.tenant_id!==tenantId||record.matter.legal_entity_id!==entityId||!Number.isSafeInteger(record.matter.version)||record.matter.version<1||!record.links?.some(l=>l.program_id===programId&&!l.retired_at))throw Error('This issue is no longer available in the selected Program. Refresh the issue list.')
+  if(!record?.matter?.id||record.matter.tenant_id!==tenantId||record.matter.legal_entity_id!==entityId||!Number.isSafeInteger(record.matter.version)||record.matter.version<1||!(programId ? record.links?.some(l=>l.program_id===programId&&!l.retired_at) : record.matter.source_type==='BRANCH_KRI_RETURN'&&!!record.matter.source_id))throw Error('This issue is no longer available in the selected context. Refresh the issue list.')
   return record
 }
 export function issueCommandBase(reviewed:IssueRecord,current:IssueRecord,permissions:IssueOperations,command:string,subresource?:string,target?:string) {

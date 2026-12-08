@@ -63,7 +63,7 @@ function conditionMatches(condition: Field['condition'], answers: Record<string,
   return condition.operator === 'NOT_EQUALS' || condition.operator === 'NOT_IN' ? !matches : matches
 }
 
-export function visibleAssessmentFields(record: RequestRecord, answers: Record<string, Answer>): Field[] {
+export function visibleAssessmentFields(record: Pick<RequestRecord, 'fields' | 'sections'>, answers: Record<string, Answer>): Field[] {
   const sections = new Map(record.sections?.map(section => [section.id, section.condition]))
   return record.fields.filter(field => conditionMatches(sections.get(field.section_id || ''), answers) && conditionMatches(field.condition, answers))
 }
