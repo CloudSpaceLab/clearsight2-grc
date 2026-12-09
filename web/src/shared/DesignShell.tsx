@@ -6,20 +6,21 @@ import { OrganizationScopeBar } from './OrganizationScopeBar'
 import type { OrganizationScopeNode } from './organizationScope'
 import './DesignShell.css'
 
-export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors' | 'work' | 'organization' | 'risks' | 'reports'
+export type Screen = 'frameworks' | 'home' | 'programs' | 'assessment' | 'vendors' | 'work' | 'organization' | 'settings' | 'risks' | 'reports'
 const nav:{label:string;icon:IconKey;screen?:Screen}[]=[
   {label:'Work & Approvals',icon:'check',screen:'work'},
   {label:'Frameworks',icon:'layers',screen:'frameworks'},
   {label:'Programs',icon:'grid',screen:'programs'},{label:'Forms & assessments',icon:'form',screen:'assessment'},
   {label:'Vendors',icon:'users',screen:'vendors'},{label:'Risk & Losses',icon:'risk',screen:'risks'},
-  {label:'Privacy',icon:'lock'},{label:'Reports',icon:'chart',screen:'reports'}
+  {label:'Privacy',icon:'lock'},{label:'Reports & insights',icon:'chart',screen:'reports'}
 ]
 
-export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote,workspaceName,sessionControls}:{
+export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,scopeId,onScopeChange,scopeNote,workspaceName,sessionControls,reportsAvailable=false}:{
   sessionName?:string;screen:Screen;onNavigate:(screen:Screen)=>void;children:ReactNode
   scopeNodes: OrganizationScopeNode[]; scopeId: string; onScopeChange: (id:string)=>void; scopeNote: string
   workspaceName?: string
   sessionControls?: ReactNode
+  reportsAvailable?: boolean
 }){
   const initials = sessionName?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '—'
   const vendorLayout = screen === 'vendors'
@@ -76,21 +77,21 @@ export function DesignShell({screen,onNavigate,children,sessionName,scopeNodes,s
       {workspaceName && <div className="shell-organization" role="group" aria-label={workspaceName}><span aria-hidden="true">{workspaceName.charAt(0)}</span><div><strong>{workspaceName}</strong></div></div>}
       <p className="shell-nav-label">Your workspace</p>
       <nav className="nav" aria-label="Primary">
-        {nav.map(item=>item.screen
+        {nav.filter(item=>item.screen !== 'reports' || reportsAvailable).map(item=>item.screen
           ? <button key={item.label} type="button" aria-label={item.label} className={'nav-item'+(screen===item.screen?' active':'')}
               aria-current={screen===item.screen?'page':undefined} onClick={()=>{ if (menuOpen) closeMenu(); onNavigate(item.screen as Screen) }}>
               <Icon name={item.icon}/><span>{item.label}</span></button>
           : <span key={item.label} className="nav-item" aria-disabled="true"
               title="Requires authenticated operational services"><Icon name={item.icon}/><span>{item.label}</span></span>)}
       </nav>
-      <div className="side-bottom"><button type="button" className={'nav-item'+(screen==='organization'?' active':'')}
-        aria-current={screen==='organization'?'page':undefined} onClick={()=>{ if (menuOpen) closeMenu(); onNavigate('organization') }}>
-        <Icon name="setting"/><span>Organization setup</span>
-      </button></div>
+      {sessionName && <div className="side-bottom"><button type="button" aria-label="Settings" className={'nav-item'+(['settings','organization'].includes(screen)?' active':'')}
+        aria-current={['settings','organization'].includes(screen)?'page':undefined} onClick={()=>{ if (menuOpen) closeMenu(); onNavigate('settings') }}>
+        <Icon name="setting"/><span>Settings</span>
+      </button></div>}
     </aside>
     <div className="main">
       <main className={screen==='programs' ? 'content program-page' : screen==='assessment' ? 'content assessment-page' : 'content'} id="content">
-        {scopeId && screen !== 'organization' && screen !== 'risks' && screen !== 'reports' && <p className="organization-scope-note">{scopeNote}</p>}
+        {scopeId && !['organization','settings','risks','reports'].includes(screen) && <p className="organization-scope-note">{scopeNote}</p>}
         {children}
       </main>
     </div>

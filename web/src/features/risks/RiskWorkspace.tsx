@@ -11,6 +11,7 @@ import type { AssessmentReviewReceipt } from '../programs/assessmentResponseMode
 import { assessmentStatusLabel } from '../programs/reviewStatus'
 import { formatMinorUnits, validLossSnapshot, validMetricSnapshot } from '../home/homeOversight'
 import type { LossSnapshot } from '../home/homeOversight'
+import { LossEvents } from './LossEvents'
 import { ControlTestEditor } from './ControlTestEditor'
 import { ControlTestRecord } from './ControlTestRecord'
 import { RiskContextEditor } from './RiskContextEditor'
@@ -42,8 +43,8 @@ function riskHref(scope: string, risk?: string, control?: string) {
   return `?${params}`
 }
 
-export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
-  scope?: OrganizationScopeNode; requestedScope: string; riskId: string; controlId: string
+export function RiskWorkspace({ scope, requestedScope, riskId, controlId, lossSnapshot }: {
+  scope?: OrganizationScopeNode; requestedScope: string; riskId: string; controlId: string; lossSnapshot: string
 }) {
   const { context, loading } = useV1Session()
   const [editing, setEditing] = useState(false)
@@ -62,13 +63,14 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
   const path = scopePath(nodes, scope?.id ?? '').map(area => area.name).join(' / ')
   const overview = new URLSearchParams({ screen: 'risks' })
   if (scope) overview.set('scope', scope.id)
-  if (url.has('period')) overview.set('period', String(days))
+  if (url.has('period') || lossSnapshot) overview.set('period', String(days))
   if (endDate) overview.set('period_end', endDate)
-  const rcsa = url.get('view') === 'rcsa' && !riskId
+  const events = new URLSearchParams(overview)
+  const rcsa = url.get('view') === 'rcsa' && !riskId && !lossSnapshot
   const rcsaCycle = rcsa ? url.get('cycle') || '' : ''
   const rcsaRoute = new URLSearchParams(overview)
   rcsaRoute.set('view', 'rcsa')
-  const indicators = url.get('view') === 'indicators' && !riskId
+  const indicators = url.get('view') === 'indicators' && !riskId && !lossSnapshot
   const library = indicators && url.get('kri') === 'library'
   const indicator = indicators && !library ? url.get('indicator') || '' : ''
   const branchReturns = indicators && !library && !indicator && url.get('kri') !== 'continuous'
@@ -117,6 +119,14 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
   const indicatorsRoute = new URLSearchParams({ screen: 'risks', view: 'indicators' })
   if (requestedScope) indicatorsRoute.set('scope', requestedScope)
   const indicatorsHref = `?${indicatorsRoute}`
+  let eventsHref: string | undefined
+  if (losses?.source_id && losses.definition_revision) {
+    events.set('event_snapshot', losses.source_id)
+    events.set('event_revision', losses.definition_revision)
+    events.set('period', String(days))
+    events.set('period_end', losses.period_end.slice(0, 10))
+    eventsHref = `?${events}`
+  }
   function changePeriod(value: number) {
     const next = new URL(window.location.href)
     next.searchParams.set('period', String(value))
@@ -131,16 +141,17 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
 
   return <section className={`risk-workspace${riskId ? '' : ' risk-overview'}${indicators ? ' kri-workspace' : ''}${rcsa && !rcsaCycle ? ' rcsa-overview' : ''}`}>
     {!branchReturnId && !rcsaCycle && !indicator && !controlId && url.get('kri') !== 'insights' && !(riskId && url.get('edit') === 'context') && <header className="risk-heading">
-      <div>{!riskId && <span className="risk-eyebrow">{library ? 'KRI configuration' : indicators && !branchReturns ? 'KRI / KCI' : rcsa ? 'RCSA' : 'Operational risk'}</span>}
-        <h1>{url.get('kri') === 'insights' ? 'Branch insights' : branchReturns ? 'Branch KRI returns' : library ? 'Branch KRI question library' : indicators ? 'Key indicators' : rcsa ? 'Risk & control self-assessments' : riskId ? 'Risk & Losses' : 'Risk & losses'}</h1>
-        <p>{branchReturns ? 'Collect branch returns, review exceptions and track follow-up.' : library ? 'Source-linked definitions, conditional questions and exception rules.' : indicators ? 'Monitor thresholds, trends and missing readings.' : rcsa ? 'First-line assessments, independent challenge and approved risk ratings.' : riskId ? path : 'Risk ratings, control effectiveness and recorded losses.'}</p></div>
+      <div>{!riskId && <span className="risk-eyebrow">{library ? 'KRI configuration' : indicators && !branchReturns ? 'KRI / KCI' : rcsa ? 'RCSA' : lossSnapshot ? 'Risk & losses' : 'Operational risk'}</span>}
+        <h1>{url.get('kri') === 'insights' ? 'Branch insights' : branchReturns ? 'Branch KRI returns' : library ? 'Branch KRI question library' : indicators ? 'Key indicators' : lossSnapshot ? 'Operational loss register' : rcsa ? 'Risk & control self-assessments' : riskId ? 'Risk & Losses' : 'Risk & losses'}</h1>
+        <p>{branchReturns ? 'Collect branch returns, review exceptions and track follow-up.' : library ? 'Source-linked definitions, conditional questions and exception rules.' : indicators ? 'Monitor thresholds, trends and missing readings.' : rcsa ? 'First-line assessments, independent challenge and approved risk ratings.' : riskId || lossSnapshot ? path : 'Risk ratings, control effectiveness and recorded losses.'}</p></div>
       {indicators && !branchReturns && !library && <div className="risk-heading-actions"><a className="button" href={indicatorsHref}>Monthly branch returns</a><button className="button primary" disabled title="Define and independently approve monitoring checks in the Program workflow"><Icon name="plus"/>Add indicator</button><button className="button" disabled><Icon name="form"/>Copilot</button></div>}
       {library && (currentAuthority?.allowed ? <a className="button primary" href={`${indicatorsHref}&kri=cycle`}>Create reporting cycle</a> : <button className="button primary" disabled title={branchCycleStatus}>Create reporting cycle</button>)}
       {branchReturns && url.get('kri') !== 'insights' && !branchReturnId && context && (!requestedScope || scope) && (currentAuthority?.allowed
         ? <a className="button primary" href={`${indicatorsHref}&kri=cycle`}><Icon name="plus"/>New reporting cycle</a>
         : <button type="button" className="button primary" disabled aria-describedby="branch-cycle-status"><Icon name="plus"/>New reporting cycle</button>)}
       {rcsa && <button ref={createCycleButton} className="button primary" type="button" disabled={!scope || !context} aria-haspopup="dialog" onClick={() => setCreatingCycle(true)}><Icon name="plus"/>Create cycle</button>}
-      {!riskId && !rcsa && !indicators && <div className="risk-heading-actions">
+      {lossSnapshot && <a className="button" href={`?${overview}`}>Back to Overview</a>}
+      {!riskId && !lossSnapshot && !rcsa && !indicators && <div className="risk-heading-actions">
         <button type="button" className="risk-insights-button" disabled><Icon name="chart"/>Risk insights</button>
         <button type="button" className="button" disabled>Record loss</button>
         <button ref={addRisk} type="button" className="button primary" disabled={!scope} aria-haspopup="dialog" onClick={() => setEditing(true)}><Icon name="plus"/>Add risk</button>
@@ -151,9 +162,9 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
     {rcsa && !rcsaCycle && creatingCycle && scope && context && <RcsaCycleEditor key={scope.id} scope={scope.id}
       owner={context.actor.name} href={`?${rcsaRoute}`} onClose={() => { setCreatingCycle(false); requestAnimationFrame(() => createCycleButton.current?.focus()) }}/>}
     {!riskId && !rcsaCycle && !indicators && <nav className="risk-navigation" aria-label="Risk & Losses">
-      <a href={`?${overview}`} aria-current={rcsa ? undefined : 'page'}>Overview</a>
+      <a href={`?${overview}`} aria-current={lossSnapshot || rcsa ? undefined : 'page'}>Overview</a>
       <a href={`?${rcsaRoute}`} aria-current={rcsa ? 'page' : undefined}>RCSA</a><a href={indicatorsHref}>Key indicators</a>
-      <span aria-disabled="true">Loss events</span>
+      {lossSnapshot ? <span aria-current="page">Loss events</span> : eventsHref ? <a href={eventsHref}>Loss events</a> : <span aria-disabled="true">Loss events</span>}
       <span aria-disabled="true">Controls</span>
     </nav>}
     {!context ? <p role="status">{loading ? 'Checking sign-in status…' : 'Sign in to open the risk register.'}</p>
@@ -161,18 +172,19 @@ export function RiskWorkspace({ scope, requestedScope, riskId, controlId }: {
       : indicators && (!requestedScope || scope) ? <RiskIndicators key={`${scope?.id ?? ''}:${indicator}:${library}:${branchReturns}:${branchReturnId}`} scope={scope?.id} area={path} href={indicatorsHref} check={indicator} library={library} branchReturns={branchReturns} returnId={branchReturnId} branchCycleStatus={branchCycleStatus}/>
       : !scope ? <p role="status">{requestedScope ? 'This organization area is unavailable to your account.' : 'Choose a branch, department or unit from the scope selector.'}
         {rcsaCycle && <>{' '}<a href={`?${new URLSearchParams({ screen: 'risks', view: 'rcsa', cycle: rcsaCycle })}`}>Open assigned cycle</a></>}</p>
+      : lossSnapshot ? <LossEvents scopeId={scope.id} path={path} snapshotId={lossSnapshot} revision={url.get('event_revision') ?? ''} days={days}/>
       : rcsa ? <RcsaWorkspace scope={scope.id} nodes={nodes} area={path} cycleId={rcsaCycle} selectedRiskId={url.get('cycle_risk') || ''} href={`?${rcsaRoute}`}/>
       : riskId ? <RiskDetails key={riskId} scopeId={scope.id} riskId={riskId} controlId={controlId} actorId={context.actor.id} nodes={nodes}/>
       : <RiskRegister key={scope.id} scopeId={scope.id} owner={context.actor.name} path={path} nodes={nodes} editing={editing}
         onCloseEditor={() => { setEditing(false); addRisk.current?.focus() }}
         lossSummary={<ScopedLosses scopeId={scope.id} path={path} losses={losses} onLosses={setLosses}
-          days={days} onPeriodChange={changePeriod} endDate={endDate}/>} losses={losses}/>}
+          days={days} onPeriodChange={changePeriod} endDate={endDate} eventsHref={eventsHref}/>} losses={losses}/>}
   </section>
 }
 
-function ScopedLosses({ scopeId, path, losses, onLosses, days, endDate, onPeriodChange }: {
+function ScopedLosses({ scopeId, path, losses, onLosses, days, endDate, onPeriodChange, eventsHref }: {
   scopeId: string; path: string; losses?: LossSnapshot; onLosses: (snapshot: LossSnapshot | undefined) => void
-  days: number; endDate: string; onPeriodChange: (days: number) => void
+  days: number; endDate: string; onPeriodChange: (days: number) => void; eventsHref?: string
 }) {
   const { context } = useV1Session()
   const entityId = context?.legal_entity.id ?? ''
@@ -209,7 +221,9 @@ function ScopedLosses({ scopeId, path, losses, onLosses, days, endDate, onPeriod
       <div><span className="risk-eyebrow">Recorded operational losses</span><h2 id="scope-losses">Losses in this scope</h2><p>{path}{losses && ` · ${losses.period_start.slice(0, 10)}–${losses.period_end.slice(0, 10)}`}</p></div>
       <div className="risk-loss-actions"><label>Loss period <select aria-label="Loss summary period" value={days} disabled={!periodEnd} onChange={event => onPeriodChange(Number(event.target.value))}>
         {[30, 90, 365].map(value => <option value={value} key={value}>Last {value} days</option>)}
-      </select></label><button className="risk-insights-button" type="button" disabled>View events <Icon name="arrow"/></button></div>
+      </select></label>{eventsHref
+        ? <a className="risk-insights-button" href={eventsHref}>View events <Icon name="arrow"/></a>
+        : <button className="risk-insights-button" type="button" disabled>View events <Icon name="arrow"/></button>}</div>
     </header>
     <dl className="risk-loss-metrics">{metrics.map(([label, value, detail]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><small>{detail}</small></div>)}</dl>
     <footer>{losses ? 'Amounts are reported by currency for the selected period.' : 'Reviewed loss totals are unavailable for this scope and period.'}</footer>

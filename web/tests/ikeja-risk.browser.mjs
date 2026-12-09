@@ -105,6 +105,18 @@ try {
   await page.reload()
   await page.getByRole('heading', { name: controlName }).waitFor()
 
+  const overviewWithPeriod = new URL('/?screen=risks', baseURL)
+  overviewWithPeriod.searchParams.set('scope', scope)
+  overviewWithPeriod.searchParams.set('period', '30')
+  await page.goto(overviewWithPeriod.href)
+  await riskLink.press('Enter')
+  await controlLink.press('Enter')
+  await page.getByRole('link', { name: `Back to ${data['Risk name']}`, exact: true }).press('Enter')
+  await page.getByRole('link', { name: 'Back to risks', exact: true }).press('Enter')
+  assert.equal(page.url(), overviewWithPeriod.href)
+  assert.equal(await page.getByLabel('Loss summary period').inputValue(), '30')
+  await page.goto(controlURL)
+
   if (process.env.CLEARSIGHT_IKEJA_CONTROL_REQUIREMENT) {
     const requirements = page.getByRole('region', { name: 'Requirements', exact: true })
     const requirement = requirements.locator('summary').filter({ hasText: process.env.CLEARSIGHT_IKEJA_CONTROL_REQUIREMENT })

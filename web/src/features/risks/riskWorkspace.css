@@ -35,17 +35,21 @@
 .risk-loss-event-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
 .risk-loss-event-table :is(th, td) { text-align: start; padding: 11px; border-block-end: 1px solid var(--stroke); }
 .risk-loss-event-table th { color: var(--muted); background: var(--soft); }
-.risk-loss-summary.risk-panel { padding: 0; overflow: hidden; }
-.risk-loss-summary header { padding: 23px 24px 0; align-items: start; }
-.risk-loss-summary h2 { margin-top: 8px; font-size: 23px; }
+.risk-loss-summary.risk-panel { padding: 0; overflow: hidden; border-radius: 16px; box-shadow: var(--shadow); }
+.risk-loss-summary header { padding: 24px; gap: 20px; align-items: start; }
+.risk-loss-summary .risk-eyebrow { display: block; margin-bottom: 8px; line-height: 1.5; letter-spacing: .075em; }
+.risk-loss-summary h2 { font-size: 23px; line-height: 1.35; letter-spacing: -.025em; }
+.risk-loss-summary header p { font-size: 13px; line-height: 1.7; }
 .risk-loss-summary p, .risk-loss-summary footer, .risk-loss-actions label { font-size: 12px; }
 .risk-loss-actions label { display: flex; align-items: center; gap: 10px; color: var(--muted); }
-.risk-loss-actions select { min-height: 44px; min-width: 146px; padding: 0 10px; border: 1px solid var(--stroke); border-radius: 9px; background: var(--surface); color: var(--navy); }
-.risk-loss-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 24px 0; padding: 0 24px; }
-.risk-loss-metrics > div { min-height: 114px; padding: 14px 18px; border-inline-start: 1px solid var(--stroke); }
+.risk-loss-actions select { min-height: 42px; width: 160px; padding: 9px 12px; border: 1px solid var(--stroke); border-radius: 9px; background: var(--surface); color: var(--navy); font-size: 13px; }
+.risk-loss-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0 24px 24px; }
+.risk-loss-metrics > div { min-width: 0; min-height: 114px; padding: 12px 24px; border-inline-start: 1px solid var(--stroke); }
 .risk-loss-metrics > div:first-child { border: 0; padding-inline-start: 0; }
-.risk-loss-metrics dt, .risk-loss-metrics small { color: var(--muted); font-size: 12px; }
-.risk-loss-metrics dd { margin: 9px 0; font-size: clamp(17px, 2.3vw, 29px); font-weight: 760; line-height: 1.2; }
+.risk-loss-metrics > div:last-child { padding-inline-end: 0; }
+.risk-loss-metrics dt, .risk-loss-metrics small { color: var(--muted); font-size: 12px; line-height: 1.65; }
+.risk-loss-metrics dd { margin: 10px 0 9px; font-size: clamp(24px, 2.15vw, 32px); font-weight: 650; line-height: 1.25; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.risk-loss-metrics > div:nth-child(2) dd { color: light-dark(#06695e, #81ddcc); }
 .risk-loss-metrics > div:nth-child(3) dd { color: var(--blue); }
 .risk-loss-summary footer { padding: 14px 24px; border-top: 1px solid var(--stroke); color: var(--muted); background: var(--soft); }
 .risk-heading p, .risk-panel p { margin: 5px 0 9px; color: var(--muted); }
@@ -74,10 +78,10 @@
   border-radius: 8px;
   font-size: 13px;
 }
-.risk-snapshot { display: flex; flex-wrap: wrap; gap: 10px 24px; }
-.risk-snapshot > span { display: inline-flex; flex-direction: row-reverse; align-items: baseline; gap: 6px; color: var(--muted); font-size: 12px; }
-.risk-snapshot strong { color: var(--navy); font-size: 15px; }
-.risk-snapshot > small { margin-inline-start: auto; align-self: center; color: var(--muted); font-size: 11px; }
+.risk-snapshot { display: flex; flex-wrap: wrap; gap: 14px 26px; }
+.risk-snapshot > span { display: inline-flex; flex-direction: row-reverse; align-items: baseline; gap: 6px; color: var(--muted); font-size: 13px; }
+.risk-snapshot strong { color: var(--navy); font-size: 21px; line-height: 1.3; font-weight: 650; font-variant-numeric: tabular-nums; }
+.risk-snapshot > small { margin-inline-start: auto; align-self: center; color: var(--muted); font-size: 12px; }
 .risk-matrix-panel.risk-panel { padding: 0; }
 .risk-matrix-panel > header { padding: 18px 22px 0; }
 .risk-matrix-panel > footer, .risk-breakdown > footer { padding: 13px 22px; border-top: 1px solid var(--stroke); color: var(--muted); background: var(--soft); border-radius: 0 0 13px 13px; font-size: 12px; }
@@ -114,8 +118,8 @@
 .risk-register-table td a { display: inline-block; padding-block: 8px; }
 .risk-register h2 { margin: 0; font-size: 17px; }
 .risk-register h2 small { display: inline-block; margin-inline-start: 5px; padding: 2px 5px; border: 1px solid var(--stroke); border-radius: 5px; color: var(--muted); font-size: 10px; }
-#risk-register { scroll-margin-block-start: 150px; }
 .risk-register header p { color: var(--muted); font-size: 12px; }
+#risk-register { scroll-margin-block-start: 150px; }
 .risk-register > .risk-field { padding: 10px 16px; background: var(--surface); }
 .risk-register > .risk-field input { max-width: 520px; }
 .risk-register-rows.risk-panel { padding: 0; overflow: hidden; }
@@ -256,6 +260,8 @@ dialog.risk-editor::backdrop { background: rgb(8 20 38 / 50%); }
   .risk-overview .risk-navigation > * { flex: none; white-space: nowrap; }
   .risk-detail-layout, .risk-overview-grid, .risk-causal-chain { grid-template-columns: minmax(0, 1fr); }
   .risk-loss-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 14px; }
+  .risk-loss-summary header { padding: 20px; flex-direction: column; align-items: stretch; gap: 16px; }
+  .risk-loss-summary h2 { font-size: 21px; }
   .risk-loss-metrics > div:nth-child(odd) { padding-inline-start: 0; border-inline-start: 0; }
   .risk-loss-metrics > div:nth-child(n+3) { border-top: 1px solid var(--stroke); }
   .risk-loss-summary header, .risk-loss-summary footer { padding-inline: 20px; }
@@ -273,7 +279,6 @@ dialog.risk-editor::backdrop { background: rgb(8 20 38 / 50%); }
   .risk-register-table td:first-child { grid-column: 1 / -1; }
   .risk-register-table td[data-label]::before { display: block; content: attr(data-label); color: var(--muted); font-size: 10px; font-weight: 650; margin-bottom: 4px; }
 }
-
 .rcsa-register { display: grid; gap: 22px; }
 .rcsa-overview .risk-heading h1, .rcsa-register > .risk-heading h1 { font-size: clamp(28px, 2.45vw, 35px); line-height: 1.18; font-weight: 720; letter-spacing: -1.05px; }
 .rcsa-overview .risk-heading p { line-height: 1.7; }

@@ -14,7 +14,7 @@ export function validVendorPage(value:unknown,tenant:string,entity:string):value
 }
 type Money = {minor_units:string;currency:string}
 type LossCurrency = {currency:string;gross:Money;recovery:Money;net:Money}
-export type LossSnapshot = {scope_id:string;scope_kind:string;period_start:string;period_end:string;event_count:number;mixed_currencies:boolean;currencies:LossCurrency[];flow_points:{start:string;end:string;currencies:LossCurrency[]}[]}
+export type LossSnapshot = {scope_id:string;scope_kind:string;period_start:string;period_end:string;event_count:number;source_id?:string;definition_revision?:string;mixed_currencies:boolean;currencies:LossCurrency[];flow_points:{start:string;end:string;currencies:LossCurrency[]}[]}
 export type Intervention = {target_type:string;target_id:string;title:string;category:string;state:string;priority:number;owner_id?:string;due_at?:string;reason:string;next_action:string}
 export type OversightSnapshot = {generated_at:string;freshness:string;coverage:{population:number;excluded:number;unknown:number};interventions:Intervention[];pressure:{category:string;critical:number;high:number;other:number;overdue:number}[]}
 const natural=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0
