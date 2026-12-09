@@ -58,6 +58,13 @@
 .vendor-facts div { overflow-wrap: anywhere; border-bottom: 1px solid var(--stroke); padding-bottom: 9px; }
 .vendor-facts dt { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .vendor-facts dd { margin: 0; }
+.vendor-submitted-answers, .vendor-answer-grid { margin: 0; }
+.vendor-submitted-answers > div + div { border-top: 1px solid var(--stroke); margin-top: 16px; padding-top: 16px; }
+.vendor-submitted-answers > div > dt { font-weight: 650; margin-bottom: 6px; }
+.vendor-submitted-answers dd { margin: 0; }
+.vendor-answer-grid { display: grid; gap: 6px; max-width: 40rem; }
+.vendor-answer-grid > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 8px 12px; border: 1px solid var(--stroke); border-radius: 8px; overflow-wrap: anywhere; }
+.vendor-answer-grid dd { font-weight: 650; text-align: end; max-width: 16ch; }
 .vendor-history { margin: 0; padding: 0 0 0 6px; list-style: none; }
 .vendor-history > li { position: relative; border-inline-start: 2px solid var(--stroke); padding: 12px 0 12px 18px; }
 .vendor-history > li::before { content: ''; position: absolute; inset-inline-start: -5px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
